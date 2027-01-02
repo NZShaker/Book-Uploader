@@ -50,7 +50,7 @@ Orange   Please check. It tells you why.
 Red      Can't be used. A file is damaged, locked or empty.
 
 WHAT IT DOESN'T DO
-- It can't search every site. For the others, search there yourself and paste the results (see below).
+- It can only search a site that gives you an API key. If you add one without a key, you search there yourself and paste the results in the box that shows up on "Results".
 - It never uploads anything you didn't say yes to.
 - "Ready" means nothing looked wrong. If I know the site won't take a book, it goes under "Please check" with the reason. The site's staff still have the last word.
 
@@ -94,15 +94,6 @@ Each person needs their own API key for each site. You only do this once for eac
 1. Log in to the site and copy your API key. It's usually in your profile or settings there.
 2. In Book Upload Helper click "Sites" and look under "Your sites".
 3. Pick the site, paste your key and click "Test". If it says "Working", click "Save key".
-
-CHECKING A SITE BY COPY AND PASTE
-For a site that isn't in the list. You search, and Book Upload Helper reads what you copied. It never contacts that site.
-1. Check your books first, then stay on "Results".
-2. On the site, search for your books, for example by author. Press Ctrl+A, then Ctrl+C.
-3. Open "Is there another site to check?", paste it in the box and click "Compare with my books".
-Books that look like they're in there turn to "Please check". You can paste as many searches as you like, one after the other.
-If you picked a site that can't be searched, your books stay under "Please check" until you've done this or pressed "I looked, it isn't on ...".
-It only knows about what you pasted, so search for every author you have.
 
 ADDING YOUR OWN SITE
 1. Click "Sites" and open "Add your own site".

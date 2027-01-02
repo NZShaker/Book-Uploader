@@ -61,6 +61,7 @@ main.wide { max-width:1400px; }
 .split { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:0 22px; align-items:start; }
 .pick { display:grid; grid-template-columns:auto 56px minmax(0,1fr); gap:12px; align-items:start; padding:12px 0; border-top:1px solid var(--line); } .pick input { width:20px; height:20px; margin:4px 0 0; } .pick img { width:56px; height:56px; object-fit:cover; border-radius:6px; }
 .pick label { margin:0; cursor:pointer; overflow-wrap:anywhere; } .pick pre { font:inherit; font-size:15px; white-space:pre-wrap; overflow-wrap:anywhere; max-height:260px; overflow:auto; margin:4px 0; } .pick a { color:var(--go); overflow-wrap:anywhere; }
+.kindList { display:flex; flex-wrap:wrap; gap:4px 14px; margin:6px 0; } .kindList label { font-weight:normal; display:flex; gap:6px; align-items:center; } .kindList input { width:16px; height:16px; margin:0; }
 .ask { border-left:4px solid var(--check); padding-left:10px; margin:8px 0; } .ask audio { display:block; width:100%; margin:4px 0; }
 #lastUp { color:var(--ready); font-weight:600; border-left:6px solid var(--ready); }
 .ready-site { display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap; padding:12px 0; border-top:1px solid var(--line); } .ready-site b { display:block; }
@@ -80,8 +81,9 @@ main.wide { max-width:1400px; }
   <section id="newer" class="card" hidden><h2>There's a newer version of this helper</h2><div id="newerText"></div><p id="newerHow"></p><p><button id="newerLater">Not now</button></p></section>
   <section id="news" class="card" hidden><h2>What's new in the helper</h2><div id="newsText"></div><p><button class="go" id="newsOk">OK, got it</button></p></section>
   <div id="error" role="alert" hidden></div>
-  <div id="busy" role="status" hidden></div>
-  <section id="run" class="card" hidden><h2 id="runTitle"></h2><p id="runBusy"></p><p id="runText"></p><p><button id="runStop">Stop</button><button class="go" id="runOk">OK</button></p></section>
+  <div id="busy" class="row" hidden><span id="busyText" class="grow" role="status"></span><button class="danger" id="scanStop">Stop</button></div>
+  <div id="halted" class="card" hidden><div class="row"><span id="haltedText" class="grow" role="status"></span><button class="go" id="carryOn">Carry on</button></div></div>
+  <section id="run" class="card" hidden><h2 id="runTitle"></h2><p id="runBusy"></p><p id="runText"></p><p><button class="danger" id="runStop">Stop</button><button class="go" id="runOk">OK</button></p></section>
   <div id="page-check">
   <section class="card">
     <h2>Where are your books?</h2>
@@ -108,7 +110,7 @@ main.wide { max-width:1400px; }
   <div id="nothing" class="card">Nothing here yet. Go to Check books first.</div>
   <div id="summary" hidden class="card"><h2>Your books</h2><div id="counts"></div>
     <p id="again" class="soft" hidden><span id="againText"></span> <button id="fresh">Check everything again</button></p>
-    <details id="pasteBox"><summary>Is there another site to check? Paste its search results</summary>
+    <details id="pasteBox" hidden><summary>Paste its search results</summary>
       <ol><li>On that site, search for your books, for example by author.</li><li>On the results page press Ctrl+A, then Ctrl+C. That copies everything on it.</li><li>Click in the box below and press Ctrl+V.</li></ol>
       <textarea id="pasteText" aria-label="Search results from the site"></textarea>
       <p class="row"><button class="go" id="paste">Compare with my books</button><button id="forget" hidden>Forget what I pasted</button></p>
@@ -249,9 +251,11 @@ async function refresh(force) {
   clearTimeout(timer);
   const s = await call("state");
   if (s.books) {
-    $("busy").hidden = !s.busy; $("busy").textContent = s.busy;
+    $("busy").hidden = !s.busy; const on = s.scan && s.scan.on, halt = s.scan && s.scan.text; $("scanStop").hidden = !on; $("scanStop").disabled = !!on && s.scan.stop;
+    const line = on && s.scan.stop ? "Stopping after this book. " + s.busy : s.busy; if ($("busyText").textContent !== line) $("busyText").textContent = line;
+    $("halted").hidden = !halt || !!s.busy; $("haltedText").textContent = halt || "";
     run = s.run && s.run.state === "run" ? s.run : null; const mine = !!run && run.here; drawRun(s.run);
-    document.querySelectorAll("button").forEach(b => { if (!b.closest("#page-settings, #page-sites, nav, #run")) b.disabled = !!s.busy || mine && !!b.closest("#page-results") || !!b.dataset.locked; });
+    document.querySelectorAll("button").forEach(b => { if (!b.closest("#page-settings, #page-sites, nav, #run, #busy")) b.disabled = !!s.busy || mine && !!b.closest("#page-results") || !!b.dataset.locked; });
     const now = !!s.busy + JSON.stringify([s.books, s.many, s.every, !!run, mine]), text = s.rules && s.rules.text || "";
     if (site !== (s.upload || "") || !$("handTitle").textContent) {
       site = s.upload || ""; $("hand").open = !site; $("upText").hidden = !site; $("makeTitle").textContent = site ? "Upload" : "Make the files";
@@ -271,6 +275,7 @@ async function refresh(force) {
 }
 function draw(books, busy) {
   const list = Object.entries(books);
+  $("pasteBox").hidden = !list.some(x => x[1].site && x[1].site.state === "byhand");      // only for a site that can't be searched
   $("summary").hidden = !list.length; $("nothing").hidden = !!list.length || busy;
   document.querySelector("[data-page=results]").textContent = list.length ? `Results (${list.length})` : "Results";
   const todo = list.filter(x => x[1].status === "ready" && !x[1].made && !x[1].uploaded).length;
@@ -292,7 +297,7 @@ function draw(books, busy) {
   if (fresh.length) { const b = fresh[fresh.length - 1][1]; fresh.forEach(x => seenUp.add(x[0])); $("lastUp").hidden = group(b) !== "done"; $("lastUp").textContent = `${b.details.title}: ${b.uploaded.text} It's under Done now.`; }
 }
 const seenUp = new Set();
-let listNo = "", untick = new Set();
+let listNo = "", untick = new Set(), kindsOf = {};
 function drawRun(r) {      // the line at the top of every page while a list is going up
   $("run").hidden = !r; if (!r) return;
   const on = r.state === "run", put = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
@@ -303,23 +308,30 @@ function drawRun(r) {      // the line at the top of every page while a list is 
 }
 $("runStop").onclick = () => act("many", { do: "stop" });
 $("runOk").onclick = () => act("many", { do: "close", run: true });
+function kindBox(b, open, count) {      // the kinds of story for one book of the list
+  const mine = kindsOf[b.id], line = el("summary"), say = () => { line.textContent = mine.size ? "Kind of story: " + b.kinds.options.filter(o => mine.has(o)).join(", ").replace(/\./g, " ") : "Kind of story: none ticked yet"; };
+  say();
+  return el("details", { open, className: open ? "ask" : "" }, line, el("div", { textContent: b.kinds.text }), el("div", { className: "kindList" }, ...b.kinds.options.map(o => el("label", {}, el("input", { type: "checkbox", checked: mine.has(o), onchange: e => { e.target.checked ? mine.add(o) : mine.delete(o); say(); count(); } }), " " + o.replace(/\./g, " ")))));
+}
 function drawMany(s, busy) {      // a whole list at once: one look over, one yes
-  const m = s.many, box = $("many"), n = Object.values(s.books).filter(b => group(b) === "go").length;
+  const few = b => !!b.kinds && kindsOf[b.id].size < b.kinds.least, m = s.many, box = $("many"), n = Object.values(s.books).filter(b => group(b) === "go").length;
   box.hidden = !m && !(s.every && n > 1 && !busy) && !(run && n); $("goBooks").hidden = !!m || !!run && run.here;
   if (box.hidden) return;
   const btn = (text, data, go) => el("button", { textContent: text, className: go ? "go" : "", disabled: busy, onclick: () => act("many", data) });
   if (run) return box.replaceChildren(el("p", { textContent: run.here ? "Your list is going up one by one. What is left shows here again when it has finished." : `You can upload these when your ${run.site} list has finished.` }));
   if (!m) return box.replaceChildren(el("p", {}, btn("Upload all ready books", { do: "list" }, true)), el("p", { className: "soft", textContent: `You get one list to look over first. Then one book goes up every ${s.every} minutes. Or do them one at a time below.` }));
-  if (listNo !== m.no) { listNo = m.no; untick = new Set(m.books.filter(b => b.asks.length).map(b => b.id)); }
-  const yes = el("button", { className: "go", onclick: () => act("many", { do: "go", no: m.no, ids: m.books.filter(b => !untick.has(b.id)).map(b => b.id) }) }), time = el("p", { className: "soft" });
-  const count = () => { const k = m.books.length - untick.size, t = (k - 1) * m.minutes; yes.textContent = k === 1 ? "Yes, upload this 1 book" : `Yes, upload these ${k} books`; if (k) delete yes.dataset.locked; else yes.dataset.locked = "1"; yes.disabled = busy || !k; time.textContent = k > 1 ? `One every ${m.minutes} minutes, so about ${t < 90 ? t + " minutes" : Math.round(t / 30) / 2 + " hours"}. Each book is looked up on ${m.site} once more just before it goes. If anything looks odd, it stops.` : ""; };
-  const rows = [...m.books].sort((a, b) => !!a.asks.length - !!b.asks.length).map(b => { const t = el("input", { type: "checkbox", id: "up" + b.id, checked: !untick.has(b.id), onchange: () => { t.checked ? untick.delete(b.id) : untick.add(b.id); count(); } });
+  if (listNo !== m.no) { listNo = m.no; kindsOf = Object.fromEntries(m.books.filter(b => b.kinds).map(b => [b.id, new Set(b.kinds.picked)])); untick = new Set(m.books.filter(b => b.asks.length || few(b)).map(b => b.id)); }
+  const yes = el("button", { className: "go", onclick: () => act("many", { do: "go", no: m.no, ids: m.books.filter(b => !untick.has(b.id)).map(b => b.id), kinds: Object.fromEntries(Object.entries(kindsOf).map(([k, v]) => [k, [...v]])) }) }), time = el("p", { className: "soft" });
+  const count = () => { const short = m.books.filter(b => !untick.has(b.id) && few(b)), k = m.books.length - untick.size, t = (k - 1) * m.minutes; yes.textContent = k === 1 ? "Yes, upload this 1 book" : `Yes, upload these ${k} books`; if (k && !short.length) delete yes.dataset.locked; else yes.dataset.locked = "1"; yes.disabled = busy || !!yes.dataset.locked; time.textContent = short.length ? `${short[0].title} still needs its kind of story. Tick at least ${short[0].kinds.least}.` : k > 1 ? `One every ${m.minutes} minutes, so about ${t < 90 ? t + " minutes" : Math.round(t / 30) / 2 + " hours"}. Each book is looked up on ${m.site} once more just before it goes. If anything looks odd, it stops.` : ""; };
+  const needs = new Set(m.books.filter(b => b.kinds && b.kinds.picked.length < b.kinds.least).map(b => b.id));
+  const rows = [...m.books].sort((a, b) => (!!a.asks.length || needs.has(a.id)) - (!!b.asks.length || needs.has(b.id))).map(b => { const t = el("input", { type: "checkbox", id: "up" + b.id, checked: !untick.has(b.id), onchange: () => { t.checked ? untick.delete(b.id) : untick.add(b.id); count(); } });
     return el("div", { className: "pick" }, t, el("img", { src: "/cover/" + b.cover, alt: "", loading: "lazy" }), el("div", {}, el("label", { htmlFor: "up" + b.id, textContent: b.title }), el("div", { className: "soft", textContent: ["by " + b.author, b.narrator && "read by " + b.narrator, b.size].filter(Boolean).join(" · ") }), b.series && el("div", {}, el("b", { textContent: b.series })),
       ...b.asks.map(q => el("div", { className: "ask" }, el("div", { textContent: "Tick this book only if: " + q.text }), q.why && el("div", { className: "soft", textContent: q.why }),
         q.play && el("audio", { controls: true, preload: "none", src: "/play/" + q.play, ariaLabel: "Play the start of the book", onerror: e => e.target.replaceWith("I can't play this file here, so please open it on your computer.") }))),
       b.asks.length && lookUp(b.id, b.title, b.author, true),
+      b.kinds && kindBox(b, needs.has(b.id), count),
       b.small && el("div", { className: "soft", textContent: "The cover is small." }), ...b.hits.map(h => el("div", { className: "soft" }, "Same title by someone else: ", el("a", { href: h.link, target: "_blank", rel: "noreferrer", textContent: h.name }))),
-      el("details", {}, el("summary", { textContent: "What goes on the site" }), el("p", {}, el("b", { textContent: b.name })), el("pre", { textContent: b.description.replace(/\[\/?\w+(=[^\]]*)?\]/g, "") }), !b.asks.length && lookUp(b.id, b.title, b.author, true)))); });
+      el("details", {}, el("summary", { textContent: "What goes on the site" }), el("p", {}, el("b", { textContent: b.name })), b.facts && b.facts.length && el("ul", {}, ...b.facts.map(f => el("li", { textContent: f }))), el("pre", { textContent: b.description.replace(/\[\/?\w+(=[^\]]*)?\]/g, "") }), !b.asks.length && lookUp(b.id, b.title, b.author, true)))); });
   count();
   box.replaceChildren(el("h2", { textContent: m.books.length ? "Look these over" : "Nothing to upload together" }), ...(m.books.length ? [el("p", { textContent: "Is each title, author and series number right? Untick any you don't want. The ones without a tick have a question: answer it, then tick the book." }), ...rows] : []),
     ...(m.out.length ? [el("details", { open: !m.books.length }, el("summary", { textContent: `Left out (${m.out.length})` }), el("ul", {}, ...m.out.map(o => el("li", { textContent: `${o.title}: ${o.why}` }))))] : []),
@@ -330,7 +342,7 @@ function group(b) {      // which list a book belongs in
   if (b.uploaded) return (b.uploaded.checks || []).some(c => !c.ok) ? "look" : b.before ? "before" : "done";
   if (b.made) return b.before ? "before" : "done";
   if (b.status === "ready") return "go";
-  return b.status === "check" && b.site && b.site.state === "there" && b.pick !== null ? (b.before || b.mine ? "before" : "there") : "look";      // when the site has it, the rest doesn't matter
+  return b.status === "check" && b.site && b.site.state === "there" && (b.pick !== null || b.site.own) ? (b.before || b.mine ? "before" : "there") : "look";      // when the site has it, the rest doesn't matter
 }
 const time = m => m >= 60 ? `${Math.floor(Math.round(m) / 60)}h ${String(Math.round(m) % 60).padStart(2, "0")}m` : `${Math.round(m || 0)}m`;
 function lookUp(id, title, by, audio) {      // places to look this book up. They only open in the browser, nothing is read from them
@@ -537,6 +549,8 @@ $("choose").onclick = () => browse($("folder").value);
 $("up").onclick = () => browse(at.up);
 $("use").onclick = () => { $("folder").value = at.path; $("browser").hidden = true; };
 $("scan").onclick = async () => { $("browser").hidden = true; const r = await act("scan", { path: $("folder").value, site: $("site").value }); if (!r.error) { $("pasteText").value = $("pasteResult").textContent = ""; $("forget").hidden = true; show("results"); } };
+$("scanStop").onclick = () => act("scanstop");
+$("carryOn").onclick = async () => { const r = await act("scan", { path: books.folder, site: books.site }); if (!r.error) show("results"); };
 $("fresh").onclick = async () => { if (confirm("Check every book again? That takes longer, and it forgets any details you changed yourself.")) await act("scan", { path: books.folder, site: books.site, fresh: true }); };
 $("paste").onclick = async () => {
   const text = $("pasteText").value;

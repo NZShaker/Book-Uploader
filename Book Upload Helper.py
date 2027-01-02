@@ -2,7 +2,9 @@
 # It looks each book up, warns about anything odd, writes the description and makes the .torrent file.
 # It only READS your books: it never moves, renames, changes, deletes or uploads anything, and never visits a tracker.
 # Everything it makes goes in its own Finished folder. Works on Windows, Mac and Linux. Needs Python 3.9+ and "mutagen".
+import concurrent.futures
 import collections, difflib, functools, hashlib, html, importlib.util, io, json, os, platform, posixpath, re, secrets, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request, webbrowser, zipfile
+import concurrent.futures
 import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -87,7 +89,7 @@ def one_at_a_time(f):
     return run
 
 
-STATE = Shared({"busy": "", "books": {}, "folder": "", "error": "", "again": 0, "many": None, "pasted": None})
+STATE = Shared({"busy": "", "books": {}, "folder": "", "error": "", "again": 0, "many": None, "pasted": None, "scan": None})
 RUN = {"many": None, "state": {}}                              # the list of books that is going up now, or just did
 DEFAULTS = {"folder": "", "tracker": "", "source": "", "min_kbps": 0, "site": "", "qbit": "http://127.0.0.1:8080", "icon": "", "news": ""}
 
@@ -195,6 +197,7 @@ def alike(a, b):
 
 
 def same_person(a, names):
+    names = [re.sub(r"\s+[-\u2013\u2014]\s+[a-z].*$", "", n or "", flags=re.I) for n in names]      # "Jane Doe - editor" is Jane Doe
     return any(n and (alike(a, n) >= 0.8 or " %s " % norm(n) in " %s " % norm(a)) for n in names)
 
 
@@ -496,7 +499,7 @@ def openlibrary(title, author, isbn):
 
 def good(c, title, author, also=""):
     main = re.sub(r"(?i)\s*:\s*an?\s.*\b(novel|novella|thriller|mystery|story)\b.*$", "", c["title"])      # "The Innocent: A Novel" is The Innocent
-    score = max(alike(title, c["title"]), alike(title, main), alike(title, c["title"] + " " + c["subtitle"]), alike(split_name(title)[1], c["title"]))
+    score = max(alike(title, c["title"]), alike(title, main), alike(title, without_brand(c["title"])), alike(title, c["title"] + " " + c["subtitle"]), alike(split_name(title)[1], c["title"]))
     return c.get("exact") or (score >= 0.85 and (not author or same_person(author, c["names"]) or (also and same_person(also, c["names"]))))
 
 
@@ -545,8 +548,62 @@ def look_up(r):
             if c and (not r["minutes"] or not c.get("minutes") or length_ok(r, c)):
                 return                                         # found, and the length fits too. Otherwise another way of writing the title may find the right edition
             kept.append((r["choices"], r["down"], r["title"], r["pick"]))
-    r["choices"], r["down"], r["title"], pick = max(kept, key=lambda k: (k[3] is not None, len(k[0])))
+    best = max(kept, key=lambda k: (k[3] is not None, len(k[0])))
+    if best[3] is None and not r["down"]:
+        tried, more = {norm(k[2]) for k in kept}, []
+        facts = lambda: by_facts(r, [c for k in kept + more for c in k[0]], [k[2] for k in kept + more]) if r["kind"] == "Audiobook" else None
+        n = facts()
+        for title in title_guesses(r, whole):
+            if not n and norm(title) not in tried and len(more) < 4:
+                tried.add(norm(title))
+                r["title"] = title
+                look_up_one(r)
+                c = r["choices"][r["pick"]] if r["pick"] is not None else None
+                if c and r["minutes"] and c.get("minutes") and length_ok(r, c):
+                    return
+                more.append((r["choices"], r["down"], title, None))
+                n = facts()
+        if n:
+            r["choices"], r["down"], r["title"] = [n], False, n["title"]
+            return choose(r, 0)
+        if not best[0] and more:
+            best = max(more, key=lambda k: len(k[0]))
+    r["choices"], r["down"], r["title"], pick = best
     choose(r, pick)
+
+
+def title_guesses(r, whole):
+    """Other ways to read a messy name: "30 Audiobook: Theodore Boone 03 : The Accused" may be The Accused."""
+    out = []
+    for t in (whole, r["name"]):
+        t = re.sub(r"\{.*?\}|\[.*?\]|\(.*?\)", " ", t.replace("\ua789", ":").replace("_", " "))
+        t = re.sub(r"(?i)^\s*(\d{1,3}\s+)?(unabridged\s+)?audio\s?book\s*[:-]\s*", "", t)
+        t = re.sub(r"(?i)\s+[-,:]?\s*(performed|read|narrated) by\b.*$", "", t)
+        for p in re.split(r"\s+-\s*|\s*-\s+|\s*:\s+", t):
+            p = re.sub(r"^\s*((19|20)\d\d|\d{1,3}(\.\d+)?)\s*[-.]?\s+(?=\S)", "", p.strip())
+            p = re.sub(r"\s+(19|20)\d\d$", "", p).strip()
+            if not p or re.search(r"(?i)\b(book|series|vol|volume)\b[\s.#]*[\d.]*$|\s\d{1,3}(\.\d+)?$", p) or same_person(p, [r["author"], r.get("name_author", "")]):
+                continue                                       # only the series, or the author
+            m = re.match(r".*?\s\d{1,2}(?:\.\d+)?\s+(\D{4,})$", p)      # Rockton 02 A Darkness Absolute
+            out += [m[1].strip(), p] if m else [p]
+    return list(dict.fromkeys(out))
+
+
+def by_facts(r, choices, titles):
+    """The author in the file is wrong or missing, but the title and the length fit, and the reader, author or series is in the name. Only when just one recording fits."""
+    said = " %s " % norm(" ".join(re.sub(r"[\[\](){}]", " ", r.get(k) or "") for k in ("name", "file_title", "author", "file_narrator")))
+    within = lambda t: bool(norm(t)) and " %s " % norm(t) in said
+    fit = []
+    for c in choices:
+        parts = [c["title"], without_brand(c["title"]), c["title"] + " " + c["subtitle"], without_series(c["title"], c["series"])] + re.split(r"\s*:\s+", c["title"])[1:]
+        series = [re.sub(r"(?i)^\s*(an?|the)\s+|\s*#.*$|\s+(novels?|series|books?|thrillers?)\b.*$", "", s) for s in c["series"].split(",")]
+        people = [re.sub(r"\s+[-\u2013\u2014]\s+.*$", "", n) for n in c["names"] + c["narrator"].split(",")]
+        if (r["minutes"] and c["minutes"] and abs(r["minutes"] - c["minutes"]) <= (1.5 if r["minutes"] >= 60 else 1) and any(alike(t, p) >= 0.9 for t in titles for p in parts)
+                and (any(within(p) for p in people) or any(len(words(s)) > 1 and within(s) for s in series) or (r.get("name_author") and " %s " % norm(r["name_author"]) in " %s " % norm(c["title"])))):
+            fit.append(c)
+    fit.sort(key=lambda c: abs(r["minutes"] - c["minutes"]))
+    one = fit and all(alike(fit[0]["narrator"], c["narrator"]) >= 0.8 and alike(without_brand(fit[0]["title"]), without_brand(c["title"])) >= 0.8 for c in fit)
+    return fit[0] if one else None
 
 
 def look_up_one(r):
@@ -581,6 +638,8 @@ def look_up_one(r):
         r["choices"] = [c for c in r["choices"] if good(c, title, author, also) or same_person(author, c["names"])]
         sure = [i for i, c in enumerate(r["choices"]) if good(c, title, author, also)]
     fits = [i for i in sure if not r["minutes"] or not r["choices"][i].get("minutes") or length_ok(r, r["choices"][i])]
+    close = [i for i in fits if r["minutes"] >= 120 and abs(r["minutes"] - (r["choices"][i].get("minutes") or 0)) <= 1.5]      # right to the minute says more than nearly right
+    fits = close or fits
     same = {(norm(r["choices"][i]["title"]), norm(r["choices"][i].get("narrator"))) for i in fits}      # the same recording listed twice: take the closest length
     if author and (len(sure) == 1 or len(same) == 1 or (r["kind"] == "Ebook" and sure) or (sure and r["choices"][sure[0]].get("exact"))):
         choose(r, (fits or sure)[0])
@@ -1066,6 +1125,24 @@ def words(t):
     return re.findall(r"[^\W_]+", re.sub(r"['\u2019]", "", html.unescape(t or "")).lower())
 
 
+def search_texts(t):
+    """The title as plain words, and once more with the ' in it: some sites only find Devil's Gate that way, others only as devils gate."""
+    plain_one = " ".join(words(t))
+    signed = " ".join(re.sub(r"[^\w']+", " ", html.unescape(t or "").replace("\u2019", "'").lower()).split())
+    return [plain_one] + ([signed] if re.search(r"\w'\w", signed) else [])
+
+
+def search_title(r, d):
+    """Everything the site finds for this title, each page once."""
+    out, seen = [], set()
+    for text in search_texts(d["title"]):
+        for x in SITE["search"](dict(d, kind=r["kind"], format=r.get("format", ""), search_text=text), SITE["key"], site_get) or []:
+            if x.get("link") not in seen:
+                seen.add(x.get("link"))
+                out.append(x)
+    return out
+
+
 def bare_title(t):
     """The title without brackets or an ending like ": A Novel", because sites often leave those out."""
     t = re.sub(r"\(.*?\)|\[.*?\]", " ", t or "").strip()
@@ -1132,12 +1209,53 @@ def with_author(x, hit, ask):
     return author
 
 
+OWN = {"site": None, "books": {}, "files": {}}                 # what is seeding on the picked site, by the sizes of the sound files
+
+
+def sizes_of(rows):
+    """The sizes of the sound files, or of the ebooks when there is no sound. Two different books never have the same ones to the byte."""
+    return tuple(sorted(n for name, n in rows if name.lower().endswith(AUDIO)) or sorted(n for name, n in rows if name.lower().endswith(EBOOK)))
+
+
+def look_at_own():
+    """Asks qBittorrent what it has with the tag "<site> Upload". Without qBittorrent this does nothing."""
+    site, q = SITE["name"], settings()["qbit"].rstrip("/") + "/api/v2/torrents/"
+    OWN.update(site=None, books={})
+    if not site:
+        return
+    def files(t):
+        if t["hash"] not in OWN["files"]:
+            with urllib.request.urlopen(q + "files?hash=" + t["hash"], timeout=10) as a:
+                OWN["files"][t["hash"]] = sizes_of([(f["name"], f["size"]) for f in json.loads(a.read())])
+        return OWN["files"][t["hash"]], t["name"]
+    try:
+        with urllib.request.urlopen(q + "info?" + urllib.parse.urlencode({"tag": site + " Upload"}), timeout=10) as a:
+            mine = [t for t in json.loads(a.read()) if t["progress"] == 1]
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            books = dict(pool.map(files, mine))
+        books.pop((), None)
+        OWN.update(site=site, books=books)
+    except Exception:                                          # no qBittorrent here, or another program: the site's own search still works
+        pass
+
+
+def own(r):
+    """The name of the person's own torrent of this book on the picked site, or ''."""
+    if not SITE["name"] or OWN["site"] != SITE["name"] or not OWN["books"]:
+        return ""
+    return OWN["books"].get(sizes_of([(f, os.path.getsize(f)) for f in files_of(r["path"])]), "")
+
+
 def check_site(r):
     """Sets r['site'] to what the site said. A failed search is never the same as 'not there'."""
     r["site"] = None
     d, there, similar, others, seen, also, looked = r["details"], [], [], [], set(), [], set()
     if not SITE["name"] or r["hard"] or r.get("unfinished"):
         return
+    have = own(r)
+    if have:
+        r["site"], r["ok"] = {"name": SITE["name"], "state": "there", "hits": [{"name": have, "link": ""}], "own": True}, False
+        return judge(r)
     if SITE["rules"]["kinds"] and r["kind"].lower() not in SITE["rules"]["kinds"].lower():
         return judge(r)                                        # the site doesn't take these at all, so there is nothing to look for
     if by_hand(SITE["file"]):
@@ -1156,7 +1274,7 @@ def check_site(r):
         for title, full in ((t, f) for t, f in titles.items() if t):
             main = [w for w in title.split() if w not in SMALL] or title.split()
             in_series = all(k in words(d.get("series", "")) for k in main)
-            for text in (title + " " + names[0], title):                             # with the author's last name, then the title alone
+            for text in [title + " " + names[0], title] + search_texts(bare_title(full))[1:]:                             # with the author's last name, then the title alone
                 found = SITE["search"](dict(d, kind=r["kind"], format=r.get("format", ""), search_text=text), SITE["key"], site_get) or []
                 for x in sorted(found, key=lambda x: bool(x.get("other"))):             # "other": the site has it as an e-book and ours is an audiobook, or the other way round
                     w = set(words(x["name"]))
@@ -1350,6 +1468,8 @@ def site_refuses(r):
 def my_upload(r):
     """Is the one on the site the person's own upload? Then there is nothing left to check."""
     s = r.get("site") or {}
+    if s.get("own"):
+        return True
     try:
         return s.get("state") == "there" and bool({x["link"] for x in s["hits"] if x["link"]} & {h.get("link") for h in history() if h["site"] == SITE["name"]})
     except ValueError:
@@ -1405,7 +1525,7 @@ def judge(r):
                       "skipped": "I couldn't check %s, because I don't know the title and author yet."}[s["state"]] % s["name"])
     r["mine"] = not r["hard"] and my_upload(r)
     if r["mine"]:
-        p = ["You already uploaded this to %s:" % SITE["name"]]
+        p = [("You're already seeding this on %s:" if r["site"].get("own") else "You already uploaded this to %s:") % SITE["name"]]
     r["problems"] = p
     r["status"] = "bad" if r["hard"] else "ready" if not p or r["ok"] else "check"
 
@@ -1413,7 +1533,7 @@ def judge(r):
 def read_book(path, floor):
     name = os.path.basename(path.rstrip("\\/"))
     r = {"path": path, "name": os.path.splitext(name)[0] if os.path.isfile(path) else name, "kind": "Audiobook", "title": "", "author": "", "minutes": 0, "kbps": 0,
-         "pic": False, "hard": [], "file": [], "choices": [], "pick": None, "ok": False, "down": False, "made": "", "note": "", "details": {}}
+         "find": FIND, "pic": False, "hard": [], "file": [], "choices": [], "pick": None, "ok": False, "down": False, "made": "", "note": "", "details": {}}
     files = files_of(path)
     low = [f.lower() for f in files]
     au, eb = [f for f in files if f.lower().endswith(AUDIO)], [f for f in files if f.lower().endswith(EBOOK)]
@@ -1776,7 +1896,7 @@ def check_upload(r):
     """Looks at the finished upload the way a careful person would. Each line is good (True), not yet (None) or wrong (False)."""
     u, out = r["uploaded"], []
     try:
-        found = [x for x in SITE["search"](dict(r["details"], kind=r["kind"], format=r.get("format", ""), search_text=" ".join(words(r["details"]["title"]))), SITE["key"], site_get) or [] if x.get("link") == u["link"]]
+        found = [x for x in search_title(r, r["details"]) if x.get("link") == u["link"]]
         if not found:
             out.append((None, "It isn't in %s's search yet. That can take a few minutes, or staff may need to approve it first." % u["site"]))
         elif words(found[0].get("title") or found[0]["name"]) not in (words(u["name"]), words(u.get("title"))):      # some sites leave the author out
@@ -1834,7 +1954,7 @@ def find_lost(r, tries=1, info=None):
             time.sleep(LOST_WAIT)
         keep, ok, hits, mine = r.get("site"), r["ok"], [], []
         try:
-            for x in SITE["search"](dict(d, kind=r["kind"], format=r.get("format", ""), search_text=" ".join(words(d["title"]))), SITE["key"], site_get) or []:
+            for x in search_title(r, d):
                 link = str(x.get("link") or "")
                 same = words(x["name"]) == sent or (title and words(x.get("title") or x["name"]) == title and any(k in words(x.get("author")) for k in names))
                 if same and not x.get("other") and link.startswith("https://") and link not in (known or []):
@@ -1979,7 +2099,9 @@ def list_books():
             p = r["preview"]
             if not p:
                 why = "I sent this one before and don't know yet if it arrived. Look at it under Please check."
-            elif p["choices"] or r["kind"] != "Audiobook":
+            elif r.get("alone"):
+                why = r["alone"]
+            elif (p["choices"] or {}).get("one") or r["kind"] != "Audiobook":
                 why = "It has a question only you can answer, so upload it by itself."
             elif p["name"] in names:
                 why = "You already uploaded it on %s." % names[p["name"]]["when"]
@@ -1991,7 +2113,7 @@ def list_books():
                     mediainfo_of(audio[0])                     # some books can't go up because of what is in here
                 d = r["details"]
                 books.append({"id": k, "path": r["path"], "title": d["title"], "author": d.get("author", ""), "narrator": d.get("narrator", ""), "series": d.get("series", ""), "name": p["name"], "description": p["description"],
-                              "cover": p["cover"], "size": p["size"], "small": bool(p["small"]), "asks": p["ticks"][1:], "hits": (r.get("site") or {}).get("hits") or []})
+                              "cover": p["cover"], "size": p["size"], "small": bool(p["small"]), "asks": p["ticks"][1:], "kinds": p["choices"], "facts": p["facts"], "hits": (r.get("site") or {}).get("hits") or []})
         except Exception as ex:
             why = str(ex) if isinstance(ex, ValueError) else "Something went wrong with this one (%s)." % type(ex).__name__
         finally:
@@ -2059,10 +2181,10 @@ def send_one(r, b):
     try:
         prepare(r)
         p = r["preview"]
-        if p and (p["name"], p["description"]) != (b["name"], b["description"]) or p and [t["text"] for t in p["ticks"][1:]] != [t["text"] for t in b["asks"]]:
+        if p and (p["name"], p["description"], p["facts"]) != (b["name"], b["description"], b["facts"]) or p and [t["text"] for t in p["ticks"][1:]] != [t["text"] for t in b["asks"]]:
             return "it changed since you looked at the list"
         if p:
-            upload_book(r, p["name"])
+            upload_book(r, p["name"], b.get("picked") or ())
     except ValueError as ex:
         r["upload_note"] = str(ex)
         return "there" if (r.get("site") or {}).get("state") == "there" and r["status"] != "ready" else str(ex)
@@ -2072,15 +2194,19 @@ def send_one(r, b):
         keep_checked()
     if r.get("lost"):
         return "%s didn't answer properly. Look at it under Please check" % SITE["name"]
-    if joined or not r.get("uploaded"):
+    if joined:                                                 # nothing went up. It has to be asked, so the list goes on without it
+        r["alone"] = "%s has an entry for this book already, maybe the e-book. Upload it by itself, and you can look at the entry first." % SITE["name"]
+        return "alone"
+    if not r.get("uploaded"):
         return "it needs an answer from you first"
     wrong = [c["text"] for c in r["uploaded"]["checks"] if c["ok"] is False]
+    wrong += ["%s says: %s" % (SITE["name"], w) for w in r["uploaded"]["warnings"]]
     return "it's uploaded, but: " + wrong[0] if wrong else ""
 
 
 def send_list(m, chosen):
     """Sends the books the person said yes to, with a pause between them. Anything odd stops it, and the rest stays ready."""
-    last, why, every = None, "", gap()
+    last, why, every, alone = None, "", gap(), []
     try:
         for n, b in enumerate(chosen, 1):
             r = STATE["books"].get(b["id"])
@@ -2109,6 +2235,9 @@ def send_list(m, chosen):
             if said == "there":
                 m["skipped"].append(b["title"])
                 continue
+            if said == "alone":
+                alone.append(b["title"])
+                continue
             if r.get("uploaded"):
                 m["done"] += 1
                 last = r
@@ -2122,9 +2251,11 @@ def send_list(m, chosen):
         why = "something went wrong (%s)" % type(ex).__name__
     finally:
         up = "%d %s uploaded." % (m["done"], "book is" if m["done"] == 1 else "books are")
-        left = len(chosen) - m["done"] - len(m["skipped"])
+        left = len(chosen) - m["done"] - len(m["skipped"]) - len(alone)
         if m["skipped"]:
             up += " Left out, because %s has them by now: %s." % (m["site"], ", ".join(m["skipped"]))
+        if alone:
+            up += " Upload %s by itself, because %s has an entry for it already and you need to look at it first." % (alone[0], m["site"]) if len(alone) == 1 else " Upload these one at a time, because %s has an entry for them already and you need to look at it first: %s." % (m["site"], ", ".join(alone))
         if why:
             up += " I stopped at " + why.rstrip(".") + "."
         elif m["stop"] and left:
@@ -2240,8 +2371,9 @@ def job(label, work):
 
 
 # ------------------------------------------------------------------ remembering checked books, so only new or changed ones are read
+FIND = 2                                                       # make this one higher when finding a book got better: books without a match are then looked up again
 CHECK = 1                                                      # make this one higher when books must be read again after a change in this program
-LOOK = 3                                                       # make this one higher when the search on a site got better: old "not found" answers are then asked again
+LOOK = 4                                                       # make this one higher when the search on a site got better: old "not found" answers are then asked again
 WEEK = 7 * 86400
 FOR_SITE = ("ok", "made", "note", "uploaded", "lost", "site", "asked", "look", "pasted")  # different for each site
 FOR_NOW = ("path", "preview", "upload_note", "pasted_before", "problems", "status", "refused", "before", "mine", "print") + FOR_SITE
@@ -2310,8 +2442,13 @@ def remembered(path, was, mark):
     if here.get("made") and os.path.isdir(here["made"]):       # when the person threw the made files away, they can be made again
         r["made"], r["note"] = here["made"], here.get("note") or ""
     s = here.get("site") or {}
+    have = own(r)
+    if r["pick"] is None and r.get("find") != FIND and not (have or r["ok"] or r["uploaded"] or r["lost"] or r["made"] or r.get("hard")):
+        return None
+    new = (have and not s.get("own")) or (s.get("own") and not have and OWN["site"] == SITE["name"])      # started or stopped seeding it since last time
+    looked = here.get("look") == LOOK or (here.get("look") == 3 and not re.search(r"['\u2019]", (r.get("details") or {}).get("title") or ""))      # from 3 to 4 only titles with a ' changed
     could = s.get("state") == "byhand" and not by_hand(SITE["file"])      # it can be searched now, and it couldn't last time
-    if r["uploaded"] or (r["made"] and not could) or s.get("state") == "there" or (s.get("state") in ("none", "similar") and here.get("look") == LOOK and 0 <= time.time() - (r["asked"] or 0) < WEEK):
+    if r["uploaded"] or (r["made"] and not could) or (s.get("state") == "there" and not new) or (not new and s.get("state") in ("none", "similar") and looked and 0 <= time.time() - (r["asked"] or 0) < WEEK):
         r["site"] = here.get("site")
     else:
         check_site(r)                                          # another site, or it's a while ago
@@ -2328,6 +2465,33 @@ def remembered(path, was, mark):
     return r
 
 
+AGAIN = 20                                                     # seconds to wait before asking a site again that didn't answer
+
+
+def ask_again(me):
+    """After a check: the books that got no answer are asked once more, and a second time if needed. Stops when the site really is away."""
+    for _ in range(2):
+        todo = [r for r in STATE["books"].values() if (r.get("site") or {}).get("state") == "failed" and not r.get("uploaded") and not r.get("lost")]
+        if not todo:
+            return
+        STATE["busy"] = "%s didn't answer for %d book%s. I'll ask again in a moment" % (SITE["name"], len(todo), "" if len(todo) == 1 else "s")
+        until, silent = time.time() + AGAIN, 0
+        while time.time() < until and not me["stop"]:
+            time.sleep(0.2)
+        for i, r in enumerate(todo, 1):
+            if me["stop"]:
+                me["text"] = "You stopped the check. All the books are read, but %s didn't answer for some of them yet." % SITE["name"]
+                return
+            STATE["busy"] = "Asking %s again, book %d of %d: %s" % (SITE["name"], i, len(todo), r["name"])
+            keep = r["ok"]
+            check_site(r)
+            r["ok"] = keep and not (r["site"] or {}).get("hits")
+            judge(r)
+            silent = silent + 1 if r["site"]["state"] == "failed" else 0
+            if silent == 3:
+                return
+
+
 def scan(folder, fresh=False):
     books = find_books(folder)
     if not books and any(f.lower().endswith(AUDIO + EBOOK) for f in files_of(folder)):
@@ -2336,7 +2500,12 @@ def scan(folder, fresh=False):
     if not books:
         raise ValueError("I didn't find any books in that folder.")
     old, saved = checked(), time.time()
+    me = STATE["scan"] or {"stop": False}
+    look_at_own()
     for i, b in enumerate(books, 1):
+        if me["stop"]:                                         # the person pressed Stop. What was found so far stays
+            me["text"] = "You stopped the check. %d of %d books are checked so far." % (i - 1, len(books))
+            break
         STATE["busy"] = "Checking book %d of %d%s: %s" % (i, len(books), " (and on %s)" % SITE["name"] if SITE["name"] else "", os.path.basename(b))
         try:
             if os.path.isdir(b):
@@ -2360,6 +2529,8 @@ def scan(folder, fresh=False):
         if time.time() - saved > 20:                           # so closing the window halfway doesn't lose it all
             keep_checked()
             saved = time.time()
+    if not me["stop"]:
+        ask_again(me)
 
 
 def make_all():
@@ -2387,7 +2558,7 @@ def api(what, q):
     if what == "state":
         keep = ("name", "kind", "status", "problems", "choices", "pick", "ok", "made", "note", "details", "minutes", "kbps", "format", "title", "author", "site", "preview", "upload_note", "uploaded", "lost", "refused", "before", "mine")
         books = {k: dict({x: r.get(x) for x in keep}, pasted=r.get("pasted") or []) for k, r in list(STATE["books"].items())}
-        return {"busy": STATE["busy"], "error": STATE["error"], "folder": STATE["folder"], "again": STATE["again"], "upload": SITE["name"] if can_upload() else "", "every": round(gap() / 60), "many": STATE["many"] if (STATE["many"] or {}).get("state") == "list" else None,
+        return {"busy": STATE["busy"], "error": STATE["error"], "folder": STATE["folder"], "again": STATE["again"], "scan": STATE["scan"], "upload": SITE["name"] if can_upload() else "", "every": round(gap() / 60), "many": STATE["many"] if (STATE["many"] or {}).get("state") == "list" else None,
                 "run": dict({k: RUN["many"].get(k) for k in ("site", "state", "done", "of", "stop", "text", "ok")}, busy=RUN["state"]["busy"], here=RUN["state"]["books"] is STATE["books"]) if RUN["many"] else None, "rules": {"name": SITE["name"], "text": SITE["rules"]["text"]} if SITE["name"] else None, "books": books}
     if what == "many":                                         # a whole list at once, only on sites that are fine with it
         m, do = STATE["many"], q.get("do")
@@ -2416,7 +2587,17 @@ def api(what, q):
         chosen = [b for b in m["books"] if b["id"] in (q.get("ids") or [])]
         if not chosen:
             raise ValueError("Tick at least one book.")
+        for b in chosen:                                       # the kinds of story, on sites that ask for them
+            if b["kinds"]:
+                said = (q.get("kinds") or {}).get(b["id"]) or []
+                b["picked"] = [x for x in b["kinds"]["options"] if x in said]
+                if len(b["picked"]) < b["kinds"]["least"]:
+                    raise ValueError("%s: %s" % (b["title"], b["kinds"]["text"]))
         start_list(m, chosen)
+        return {}
+    if what == "scanstop":                                     # the book it is on now is finished first
+        if STATE["scan"] and STATE["scan"]["on"]:
+            STATE["scan"]["stop"] = True
         return {}
     if what == "icon":                                         # asked once, on the first page
         if q.get("yes") is True:
@@ -2540,12 +2721,17 @@ def api(what, q):
         if STATE["busy"]:
             raise ValueError("Please wait, I'm still busy.")
         use_site(str(q.get("site") or ""))
+        me = {"stop": False, "on": True, "text": ""}
 
         def work():
+            STATE["scan"] = me
             STATE["books"], STATE["folder"], STATE["again"], STATE["many"] = {}, p, 0, None
             PASTED.clear()
             save_settings({"folder": p, "site": SITE["name"]})
-            scan(p, q.get("fresh") is True)
+            try:
+                scan(p, q.get("fresh") is True)
+            finally:
+                me["on"] = False
         job("Looking for books...", work)
     elif what == "search":
         title, author = str(q.get("title") or "").strip(), str(q.get("author") or "").strip()

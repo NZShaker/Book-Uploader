@@ -1,6 +1,22 @@
 WHAT'S NEW IN BOOK UPLOAD HELPER
 The newest is at the top.
 
+2 January 2027, eleventh update
+- Titles with a ' in them, like Devil's Gate, are now found on every site.
+- Books you're already seeding on the site go under "Done before".
+- It understands messy names better, and picks the right book when the author in the file is wrong.
+- When a site doesn't answer, it asks again by itself at the end of the check.
+
+2 January 2027, tenth update
+- The box for pasting search results is gone, unless you use a site that can't be searched.
+
+2 January 2027, ninth update
+- A red Stop button while your books are being checked. It finishes the book it's on and keeps everything it found. Press "Carry on" when you want the rest.
+
+2 January 2027, eighth update
+- "Upload all ready books" works on more sites now, also on a site that asks what kind of story a book is. The kinds are already ticked where I know them. Look them over in the list, and change them if they're wrong.
+- If the site has an entry for a book already, like the e-book, the list leaves that book for you and goes on with the next one.
+
 2 January 2027, seventh update
 - Two more places to check a book: Audible, where "Preview" lets you hear who reads it, and Book Series in Order.
 - All the buttons are in the list from "Upload all ready books" too.
