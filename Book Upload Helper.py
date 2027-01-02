@@ -1061,6 +1061,24 @@ def without_series(t, series):
     return m[1].strip() if head and end and all(w in known or w in ("series", "novel", "book") for w in end) and any(w in known for w in end) and not all(w in known for w in head) else t
 
 
+BRAND = re.compile(r"(?i)^(tom clancy|robert ludlum|clive cussler|vince flynn|robert b\.? parker|w\.? ?e\.? ?b\.? griffin)(['\u2019]s)?\s*(\(tm\)|\u2122)?\s*[:\u2013-]?\s+(?=\w)")
+
+
+def without_brand(t):
+    """Tom Clancy Chain of Command is by Marc Cameron. Some sites leave the famous name out of the title, so only the rest is looked for."""
+    return BRAND.sub("", t or "")
+
+
+def same_line(name, d):
+    """Is the book's series in this name too? Same title and same series is the same book, whichever author the site shows (Tom Clancy or Mark Greaney)."""
+    w, title = set(words(name)), set(words(d.get("title", "")))
+    for s in (d.get("series") or "").split(","):
+        said = [x for x in words(re.sub(r"\(.*?\)|#.*", " ", s)) if x not in SMALL and x not in ("novel", "novels", "series", "book", "books", "universe")]
+        if len(said) > 1 and all(x in w for x in said) and any(x not in title for x in said):
+            return True
+    return False
+
+
 def in_order(name, title):
     """Are the title's words in the name in the same order? Kill Alex Cross isn't Cross Kill. The parts around a colon or comma may swap: Star Wars: Thrawn, Thrawn (Star Wars)."""
     w = words(name)
@@ -1104,7 +1122,7 @@ def check_site(r):
         return judge(r)
     names = [words(a)[-1] for a in re.split(r"[,;&]", d.get("author", "")) if words(a)]
     titles = [d.get("title", "")] + ([r["name_title"]] if r["pick"] is None and r.get("name_title") else [])      # not sure which book it is: try the folder's title too
-    titles = [without_series(t, d.get("series", "")) for t in titles]
+    titles = [without_brand(without_series(t, d.get("series", ""))) for t in titles]
     titles = {" ".join(words(bare_title(t))): t for t in reversed(titles)}
     titles = dict(reversed(titles.items()))
     if not next(iter(titles)) or not names:
@@ -1125,7 +1143,7 @@ def check_site(r):
                     if in_series and any(n in w for n in names) and only_the_series(x["name"], main, names):
                         continue
                     only_title = [k for k in words(x["name"]) if k not in SMALL and not NOT_TITLE.fullmatch(k)] == main                  # a one-word title like Hero!, with no author shown
-                    same = there if any(n in w for n in names) else similar if only_title or (len(main) > 1 and len(w) <= len(main) + 9) else None      # a much longer name is another book
+                    same = there if any(n in w for n in names) or same_line(x["name"], d) else similar if only_title or (len(main) > 1 and len(w) <= len(main) + 9) else None      # a much longer name is another book
                     if x.get("other"):                              # never a reason to stop, but the person must know about it
                         if same is not None and hit["link"] not in looked:
                             looked.add(hit["link"])
@@ -2013,7 +2031,7 @@ def job(label, work):
 
 # ------------------------------------------------------------------ remembering checked books, so only new or changed ones are read
 CHECK = 1                                                      # make this one higher when books must be read again after a change in this program
-LOOK = 2                                                       # make this one higher when the search on a site got better: old "not found" answers are then asked again
+LOOK = 3                                                       # make this one higher when the search on a site got better: old "not found" answers are then asked again
 WEEK = 7 * 86400
 FOR_SITE = ("ok", "made", "note", "uploaded", "lost", "site", "asked", "look", "pasted")  # different for each site
 FOR_NOW = ("path", "preview", "upload_note", "pasted_before", "problems", "status", "refused", "before", "mine", "print") + FOR_SITE

@@ -1,6 +1,9 @@
 WHAT'S NEW IN BOOK UPLOAD HELPER
 The newest is at the top.
 
+2 January 2027, fourth update
+- Books that carry a famous name but are written by somebody else, like Tom Clancy or Robert Ludlum, are now found on a site under either name.
+
 2 January 2027, third update
 - A locked folder no longer stops the whole check. It's skipped, and you see which one.
 - When the search on a site gets better, books that weren't found before are looked up again.
