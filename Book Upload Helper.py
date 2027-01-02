@@ -274,6 +274,15 @@ def book_folder(d):
 
 
 # ------------------------------------------------------------------ reading the files
+CONVERTED = re.compile(r"(?i)sound ?taxi|tunebite|easy cd-da converter|fre:ac|\bfaac\b|online media technologies|freemake|format ?factory|xilisoft|\bconverted (?:to|from|with) \W?(?:mp3|m4a|m4b|aac|flac|wma|ogg|wav|aax?)\b")
+
+
+def real_rate(said, size, seconds):
+    """Some files say 128 kbps and are really 71. The size and the length can't be wrong about that. A wildly different answer means the length is wrong, so then the file is believed."""
+    real = size * 8 / seconds / 1000 if seconds > 0 else 0
+    return real if said and real and (real < said * 0.93 or said * 1.1 < real < said * 1.6) else said
+
+
 def tags_of(path):
     f = mutagen.File(path)
     if f is None:
@@ -294,11 +303,15 @@ def tags_of(path):
                     return str(v).strip()
         return ""
     free = "----:com.apple.iTunes:"
+    pictures = sum(len(getattr(v, "data", b"")) for k, v in t.items() if str(k).startswith("APIC")) + sum(len(c) for c in t.get("covr") or []) if hasattr(t, "items") and not isinstance(t, list) else 0
+    pictures += sum(len(p.data) for p in getattr(f, "pictures", None) or [])
+    notes = " / ".join(str(v)[:3000] for k, v in t.items() if str(k) in ("\xa9too", "\xa9cmt", "TSSE", "TENC", "encoder", "comment") or str(k).startswith("COMM")) if hasattr(t, "items") else ""
+    tool = CONVERTED.search(notes)
     return {"title": get("\xa9alb", "TALB", "album") or get("\xa9nam", "TIT2", "title"),
             "author": get("aART", "\xa9ART", "TPE2", "TPE1", "albumartist", "artist"),
             "narrator": get("\xa9wrt", "TCOM", "composer", free + "NARRATOR", "narrator", "TXXX:NARRATOR"),
             "asin": get(free + "AUDIBLE_ASIN", free + "ASIN", "TXXX:AUDIBLE_ASIN", "TXXX:ASIN", "asin", "CDEK"),
-            "seconds": float(getattr(f.info, "length", 0) or 0), "kbps": round((getattr(f.info, "bitrate", 0) or 0) / 1000),
+            "seconds": float(getattr(f.info, "length", 0) or 0), "kbps": real_rate((getattr(f.info, "bitrate", 0) or 0) / 1000, os.path.getsize(path) - pictures, float(getattr(f.info, "length", 0) or 0)), "tool": tool[0] if tool else "",
             "pic": bool(t.get("covr") if hasattr(t, "get") else False) or any(str(k).startswith("APIC") for k in t.keys()) or bool(getattr(f, "pictures", None))}
 
 
@@ -323,7 +336,10 @@ def read_audio(files, r, floor):
     r["name_title"] = title if a else ""                       # some files have the series or nothing useful as their title
     r["name_author"] = a                                       # some files put the narrator where the author belongs
     r["file_narrator"], r["pic"] = t["narrator"], any(x["pic"] for x in tags)
-    r["minutes"], r["kbps"] = sum(x["seconds"] for x in tags) / 60, min(x["kbps"] for x in tags)
+    r["minutes"], r["kbps"] = sum(x["seconds"] for x in tags) / 60, round(sum(x["kbps"] * x["seconds"] for x in tags) / sum(x["seconds"] for x in tags)) if sum(x["seconds"] for x in tags) > 0 else 0
+    r["sound"], tool = SOUND, next((x["tool"] for x in tags if x.get("tool")), "")
+    if tool:
+        r["file"].append('A note in the file says "%s", so it went through a converter. It may have been compressed a second time, and many sites don\'t take that. Best to skip it, unless you know it was made straight from the CDs.' % tool)
     if floor and r["kbps"] < floor * 0.95:                     # a "64 kbps" file often measures 62 or 63
         r["file"].append("Low quality: this is %d kbps and the lowest you allow is %d." % (r["kbps"], floor))
     if len([f for f in files if f.lower().endswith(".m4b")]) > 1 and len({norm(x["title"]) for x in tags}) > 1:
@@ -2371,6 +2387,7 @@ def job(label, work):
 
 
 # ------------------------------------------------------------------ remembering checked books, so only new or changed ones are read
+SOUND = 2                                                      # make this one higher when the sound files must be read again. That only takes a moment, nothing is asked on the internet
 FIND = 2                                                       # make this one higher when finding a book got better: books without a match are then looked up again
 CHECK = 1                                                      # make this one higher when books must be read again after a change in this program
 LOOK = 4                                                       # make this one higher when the search on a site got better: old "not found" answers are then asked again
@@ -2445,6 +2462,12 @@ def remembered(path, was, mark):
     have = own(r)
     if r["pick"] is None and r.get("find") != FIND and not (have or r["ok"] or r["uploaded"] or r["lost"] or r["made"] or r.get("hard")):
         return None
+    if r.get("kind") == "Audiobook" and r.get("sound") != SOUND and not (have or r["uploaded"] or r["lost"] or r["made"] or r.get("hard")):
+        t, was_file = {"name": r["name"], "hard": [], "file": [], "title": "", "author": ""}, r.get("file") or []
+        read_audio([f for f in files_of(path) if f.lower().endswith(AUDIO)], t, float(settings()["min_kbps"] or 0))
+        if "sound" in t and not t["hard"]:
+            r.update(kbps=t["kbps"], sound=SOUND, file=t["file"] + [x for x in was_file if x.startswith("There is an audiobook and an ebook")])
+            r["ok"] = r["ok"] and r["file"] == was_file        # something new to look at
     new = (have and not s.get("own")) or (s.get("own") and not have and OWN["site"] == SITE["name"])      # started or stopped seeding it since last time
     looked = here.get("look") == LOOK or (here.get("look") == 3 and not re.search(r"['\u2019]", (r.get("details") or {}).get("title") or ""))      # from 3 to 4 only titles with a ' changed
     could = s.get("state") == "byhand" and not by_hand(SITE["file"])      # it can be searched now, and it couldn't last time
