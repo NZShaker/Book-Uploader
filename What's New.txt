@@ -1,10 +1,12 @@
 WHAT'S NEW IN BOOK UPLOAD HELPER
 The newest is at the top.
 
+2 January 2027, thirteenth update
+- Ready-made sites: your key is sent in a safer way.
+
 2 January 2027, twelfth update
 - It works out the real sound quality, because some files say 128 kbps and are really much lower.
 - It warns you when a book went through a converter program.
-- Ready-made sites: when a site has a newer search page for programs, that one is used.
 
 2 January 2027, eleventh update
 - Titles with a ' in them, like Devil's Gate, are now found on every site.
