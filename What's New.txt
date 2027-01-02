@@ -1,6 +1,13 @@
 WHAT'S NEW IN BOOK UPLOAD HELPER
 The newest is at the top.
 
+2 January 2027, sixth update
+- While a list of books is going up, you can check your books on another site. Uploading there opens up when the list has finished.
+
+2 January 2027, fifth update
+- "Upload all ready books": on sites that are fine with it, you look over one list, say yes once, and the helper sends one book every few minutes. If anything looks odd, it stops and tells you.
+- You're asked less often to play the first minute: when your copy is as long as the recording that was found, nearly to the minute, the helper knows it's the same one.
+
 2 January 2027, fourth update
 - Books that carry a famous name but are written by somebody else, like Tom Clancy or Robert Ludlum, are now found on a site under either name.
 

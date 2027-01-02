@@ -4,7 +4,7 @@ Gets audiobooks and ebooks ready to share. It looks each book up, warns you abou
 writes the description, gets the cover and makes the .torrent file.
 
 It only READS your books. It never renames, changes or deletes them, and only moves one when you ask it to tidy up.
-It uploads one book at a time, only to a site that has an upload part, and only after you press Upload and then "Yes, upload it".
+It only uploads to a site that has an upload part, and only after you looked at what goes up and pressed yes.
 It only searches a site if you pick one from the list.
 Everything it makes goes in the "Finished" folder next to this file.
 
@@ -49,7 +49,7 @@ Red      Can't be used. A file is damaged, locked or empty.
 
 WHAT IT DOESN'T DO
 - It can't search every site. For the others, search there yourself and paste the results (see below).
-- It never uploads by itself, or a whole folder at once.
+- It never uploads anything you didn't say yes to.
 - "Ready" means nothing looked wrong. If I know the site won't take a book, it goes under "Please check" with the reason. The site's staff still have the last word.
 
 
@@ -126,6 +126,16 @@ A site with its own site file can have an "Upload" button on each green book. On
 Leave the book where it is afterwards, because it seeds from there.
 Ebooks: open the book first and look at the start, the middle and the end. You have to tick that you did. EPUB works best, because the helper can look inside those.
 Not every site's upload part takes ebooks yet. It tells you when one doesn't.
+UPLOADING ALL READY BOOKS
+Some sites are fine with a whole list, sent slowly. Then there is a button "Upload all ready books" above the green books.
+1. Press it. You get one list with the title, author and series number of each book. Nothing has gone up yet.
+2. Untick any you don't want, then press "Yes, upload these".
+3. It sends one book every few minutes. Just before each one it looks on the site again, and it leaves the book out if somebody put it there.
+Before the next book goes, the one before must be on the site, have the right name and be seeding. If anything looks odd, it stops and tells you.
+You can close the page, but leave the small window open. "Stop" finishes the book that is going up, and the rest stays ready.
+While a list is going up you can check your books on another site. Uploading there has to wait until the list has finished, so nothing gets mixed up.
+A book with a question, like "play the first minute", has no tick yet. Answer it, then tick the book. Ebooks aren't in the list: upload those one at a time.
+
 IF THE SITE DOESN'T ANSWER
 Sometimes a book is sent but the site doesn't say if it arrived. The book then goes under "Please check" with "Did it arrive?".
 The helper looks on the site by itself. If it finds your upload, it carries on as normal.
@@ -159,4 +169,4 @@ WHAT IT CHECKS FOR YOU
 - Before: is it the right recording, a shortened or full cast version, the right series number, and is the cover big enough.
 - When you press Upload: you tick a box to say it's right. If your file doesn't say who reads it, you can play the first minute right there.
 - After: it looks at the finished upload and shows a tick for each thing that is right. If something isn't, it says what to do.
-- It can't hear who is reading. If your file doesn't say, play the first minute yourself.
+- It can't hear who is reading. If your file doesn't say, but it's as long as the recording it found, nearly to the minute, it's the same one. Otherwise play the first minute yourself.
