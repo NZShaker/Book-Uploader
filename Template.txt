@@ -1,0 +1,14 @@
+[b]{title}[/b]
+[i]{subtitle}[/i]
+
+[b]Author:[/b] {author}
+[b]Read by:[/b] {narrator}
+[b]Series:[/b] {series}
+[b]Length:[/b] {length}
+[b]Format:[/b] {format} {bitrate}
+[b]Released:[/b] {released}
+[b]Publisher:[/b] {publisher}
+[b]Language:[/b] {language}
+[b]ISBN:[/b] {isbn}
+
+{description}

@@ -1,0 +1,162 @@
+BOOK UPLOAD HELPER
+
+Gets audiobooks and ebooks ready to share. It looks each book up, warns you about anything odd,
+writes the description, gets the cover and makes the .torrent file.
+
+It only READS your books. It never renames, changes or deletes them, and only moves one when you ask it to tidy up.
+It uploads one book at a time, only to a site that has an upload part, and only after you press Upload and then "Yes, upload it".
+It only searches a site if you pick one from the list.
+Everything it makes goes in the "Finished" folder next to this file.
+
+
+HOW TO USE IT
+1. Double-click "Start Book Upload Helper.bat". A small window opens (leave it open) and then a page opens in your browser.
+2. Click "Choose folder", click into the folder that holds your books, then click "Use this folder".
+3. Click "Check books" and wait.
+4. Look at the ones marked "Please check". Pick the right book, search again, or click "I've checked it, use it anyway".
+5. Click "Make files". Then click "Open the Finished folder" to see them.
+6. Close the small window when you're done.
+The first time, it asks if you want an icon on your desktop.
+
+CHECKING THE SAME FOLDER AGAIN
+It remembers each book, with anything you changed, so next time only new or changed books are read. That also works after a restart.
+Books you uploaded, or that the site already had, go under "Done before". Each site is remembered on its own.
+A book that wasn't on the site is looked for there again after a week, and always just before you upload it.
+To start from nothing, press "Check everything again" on "Results". What it remembers is in "Checked Books.json". Don't share that file.
+
+TIDYING UP
+On "Check books", open "Tidy up this folder". It asks qBittorrent on this computer what is seeding, and lists the books that aren't.
+Books that every site in your list already has are ticked. Tick or untick what you like, then click "Move the ticked ones".
+They go to a folder next to this one, with "Not Needed" behind its name. Nothing is deleted: look through it, then delete what you don't want yourself.
+Books that haven't been checked on a site yet aren't in the list.
+
+CHECKING A BOOK'S DETAILS
+Each book has three buttons that open in a new tab:
+- "Fantastic Fiction" opens the author's page there, with all their series and the number of each book.
+- "Goodreads" searches for the book there. Pick the right one from the list.
+- "Author's website" opens the author's own site. If the places don't agree, trust this one. If I don't know the site, or it's gone, it opens a web search instead.
+Book Upload Helper only takes you there. It doesn't read those sites or change anything.
+
+FIRST TIME ONLY
+Click "Sites" and add your site. ADDING YOUR OWN SITE below shows how.
+Your keys and addresses are kept in the "Sites" folder and "Private Settings.json" on this computer. NEVER share those: they belong to your account.
+Under "Settings" you can change how the description looks.
+
+WHAT THE COLOURS MEAN
+Green    Ready.
+Orange   Please check. It tells you why.
+Red      Can't be used. A file is damaged, locked or empty.
+
+WHAT IT DOESN'T DO
+- It can't search every site. For the others, search there yourself and paste the results (see below).
+- It never uploads by itself, or a whole folder at once.
+- "Ready" means nothing looked wrong. If I know the site won't take a book, it goes under "Please check" with the reason. The site's staff still have the last word.
+
+
+GETTING A NEWER VERSION OF THE HELPER
+When you start the helper, it looks on its own web page if there is a newer version, and tells you. It never downloads or changes anything by itself, and sends nothing about you or your books.
+1. Close the helper's small window.
+2. Unpack the new zip over your old folder, and say yes to replacing files. Don't delete the old folder: your keys and your list of uploads are in it.
+3. Start the helper again. It brings its own site files up to date by itself. Your keys and your site rules stay as they are.
+The first time after that, it shows what has changed. You can read it again in "What's New.txt".
+
+
+SETTING IT UP ON ANOTHER COMPUTER
+Windows
+1. Install Python from https://www.python.org/downloads/ and tick "Add Python to PATH" during the install.
+2. Open the Start menu, type cmd, press Enter, then type this and press Enter:   py -m pip install mutagen
+3. Double-click "Start Book Upload Helper.bat".
+
+Linux
+1. Unpack the zip, for example in your home folder.
+2. Right-click "Start Book Upload Helper on Linux.sh" and choose "Run as a Program".
+   Is that choice not there? Open a terminal in this folder and type:   sh "Start Book Upload Helper on Linux.sh"
+It needs Python 3.10 or newer, which most Linuxes already have. The first time, it gets one small part from the internet by itself, and another one when you first upload.
+
+Mac
+1. In a terminal:   python3 -m pip install mutagen
+2. Then:            python3 "Book Upload Helper.py"
+
+Seedbox
+The page only opens on the same machine, on purpose, so strangers can't reach your files.
+From your own computer, make a private tunnel first, then open http://127.0.0.1:8765/ in your browser:
+   ssh -L 8765:127.0.0.1:8765 yourname@your-seedbox
+and on the seedbox run:   sh "Start Book Upload Helper on Linux.sh" --no-browser
+
+
+CHECKING IF A SITE ALREADY HAS THE BOOK
+Pick the site from the list under the folder box, then click "Check books".
+Orange means it's already there, or something with the same title is. There is a link so you can look.
+If the site only has it as an e-book and yours is an audiobook (or the other way round), it says so and the book stays green.
+Each person needs their own API key for each site. You only do this once for each site:
+1. Log in to the site and copy your API key. It's usually in your profile or settings there.
+2. In Book Upload Helper click "Sites" and look under "Your sites".
+3. Pick the site, paste your key and click "Test". If it says "Working", click "Save key".
+
+CHECKING A SITE BY COPY AND PASTE
+For a site that isn't in the list. You search, and Book Upload Helper reads what you copied. It never contacts that site.
+1. Check your books first, then stay on "Results".
+2. On the site, search for your books, for example by author. Press Ctrl+A, then Ctrl+C.
+3. Open "Is there another site to check?", paste it in the box and click "Compare with my books".
+Books that look like they're in there turn to "Please check". You can paste as many searches as you like, one after the other.
+If you picked a site that can't be searched, your books stay under "Please check" until you've done this or pressed "I looked, it isn't on ...".
+It only knows about what you pasted, so search for every author you have.
+
+ADDING YOUR OWN SITE
+1. Click "Sites" and open "Add your own site".
+2. Type its name and address. If the site gives you an API key, paste it. Check first that its rules allow tools like this one.
+3. Copy the site's upload rules, paste them in the box and fill in the few choices under it. Then click "Add site".
+With a key, Book Upload Helper tries a small search to work out how the site answers. If that doesn't work, or there is no key, you can still add the site.
+Then you search and upload there yourself, and Book Upload Helper checks your books against the rules and makes the files.
+For an Upload button a site needs a site file that someone has made for it: click "I was given a site file" and pick it.
+
+MAKING THE .TORRENT FOR A SITE WITHOUT AN UPLOAD BUTTON
+Click "Sites", pick the site and open "Tracker address". Copy your address from the site's upload page and save it. Each site has its own, so they never get mixed up.
+
+Your key is saved in the "Sites" folder on this computer, for example "My Site key.txt". NEVER share that file.
+
+UPLOADING
+A site with its own site file can have an "Upload" button on each green book. On Windows it needs one more small part, once:
+   py -m pip install pymediainfo
+1. Pick the site and check your books as usual.
+2. Press "Upload" on a green book. You see the name and description that will be sent. Nothing has gone up yet.
+3. Read it, and tick or change what it asks. Then press "Yes, upload it", or "Not now".
+4. It checks the site one last time, uploads, and adds the site's torrent to qBittorrent on the same computer so it starts seeding.
+   If it can't reach qBittorrent, it tells you what to do by hand.
+Leave the book where it is afterwards, because it seeds from there.
+Ebooks: open the book first and look at the start, the middle and the end. You have to tick that you did. EPUB works best, because the helper can look inside those.
+Not every site's upload part takes ebooks yet. It tells you when one doesn't.
+IF THE SITE DOESN'T ANSWER
+Sometimes a book is sent but the site doesn't say if it arrived. The book then goes under "Please check" with "Did it arrive?".
+The helper looks on the site by itself. If it finds your upload, it carries on as normal.
+If it can't, press "Look again" after a few minutes. When it still isn't there after 10 minutes, and you don't see it in your own uploads on the site either, you can send it again.
+
+It never sends the same book twice by itself. The list is in "Uploaded.json". Don't share or delete that file.
+
+SITE RULES
+Click "Sites", pick the site and open "Site rules". They are the ones you pasted when you added the site.
+Book Upload Helper checks the choices for you: lowest quality, file types and extra files. It can't understand the text itself,
+so it shows it again before you upload. Rules change, so look at the site's own rules page now and then.
+
+REMOVING A SITE
+If you leave a site: "Sites", pick the site, open "Remove this site". It shows what it will delete, then you click "Yes, remove it".
+It never touches your books or anything in your torrent program. Your API key is only deleted from this program's folder.
+
+MAKING A SITE FILE (for someone who can code)
+Copy "Example site.txt" in the "Sites" folder and follow the notes in it. It's one short function that does the search.
+Book Upload Helper does the rest: it works out if it's the same book, waits between searches, and shows the result.
+Check the site's own rules about scripts and API use first.
+
+
+FOR SOMEONE ADDING IT TO ANOTHER TOOL
+Each book gets a folder in Finished with Description.txt, Cover.jpg, the .torrent and Details.json.
+Details.json has everything about the book in one place, ready for another program to read.
+
+Lookups use Audible for audiobooks, Apple Books, Google Books and Open Library for ebooks, and Wikidata for authors' websites, at most one request a second.
+Written with the help of AI.
+
+WHAT IT CHECKS FOR YOU
+- Before: is it the right recording, a shortened or full cast version, the right series number, and is the cover big enough.
+- When you press Upload: you tick a box to say it's right. If your file doesn't say who reads it, you can play the first minute right there.
+- After: it looks at the finished upload and shows a tick for each thing that is right. If something isn't, it says what to do.
+- It can't hear who is reading. If your file doesn't say, play the first minute yourself.

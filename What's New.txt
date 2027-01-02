@@ -1,0 +1,15 @@
+WHAT'S NEW IN BOOK UPLOAD HELPER
+The newest is at the top.
+
+2 January 2027, second update
+- The helper tells you when there is a newer version, and what it has that yours doesn't.
+
+2 January 2027
+- If a site doesn't answer after an upload, the helper now looks there for your book by itself. If it finds it, it carries on. If not, you get a "Look again" button.
+- After an update, this list now shows once in the helper, so you can see what changed.
+
+1 January 2027
+- Ebooks can be uploaded too, on sites whose upload part takes them.
+- "Tidy up this folder" on Check books moves books you don't need any more into a folder next to it. Nothing is deleted.
+- The helper brings its own site files up to date each time it starts. Your keys and rules stay as they are.
+- A series name inside a title no longer hides a book that the site already has.

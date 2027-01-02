@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Book Upload Helper</title>
+<style>
+:root { --bg:#f5f3ee; --card:#fff; --ink:#22262b; --soft:#626b75; --line:#d9d5cb; --go:#1f6f54; --goink:#fff; --ready:#1f6f54; --check:#9a5b00; --bad:#a8322a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#191c1f; --card:#23282c; --ink:#eceae5; --soft:#a5adb5; --line:#3b4248; --go:#4fb38f; --goink:#0d1a15; --ready:#5cc19c; --check:#e6a94a; --bad:#ef8a80; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.5 "Segoe UI",system-ui,sans-serif; }
+main { max-width:900px; margin:0 auto; padding:24px 16px 80px; }
+h1 { font-size:28px; margin:0; }
+h2 { font-size:19px; margin:0 0 10px; }
+.top { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:18px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px; margin-bottom:16px; }
+.row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+button { font:inherit; padding:9px 16px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; }
+button.go { background:var(--go); border-color:var(--go); color:var(--goink); font-weight:600; }
+button.danger { background:var(--bad); border-color:var(--bad); color:var(--card); font-weight:600; }
+.look { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:8px 0; }
+.look a { padding:5px 11px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink); text-decoration:none; font-size:.9em; }
+.look a:hover, .look a:focus-visible { border-color:var(--go); color:var(--go); }
+button:disabled { opacity:.5; cursor:default; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline:3px solid var(--go); outline-offset:2px; }
+input[type=text], input[type=password], input[type=number], textarea, select { font:inherit; font-weight:400; color:var(--ink); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; width:100%; }
+textarea { min-height:130px; resize:vertical; }
+label { display:block; margin:10px 0 3px; font-weight:600; }
+.soft { color:var(--soft); font-size:15px; }
+.grow { flex:1 1 260px; min-width:0; }
+.book { display:grid; grid-template-columns:84px 1fr; gap:16px; border-left:6px solid var(--line); }
+.book.ready { border-left-color:var(--ready); } .book.check { border-left-color:var(--check); } .book.bad { border-left-color:var(--bad); }
+.book img, .nopic { width:84px; height:84px; object-fit:cover; border-radius:6px; background:var(--bg); }
+.state { font-weight:700; } .ready .state { color:var(--ready); } .check .state { color:var(--check); } .bad .state { color:var(--bad); }
+.book h3 { margin:0; font-size:18px; overflow-wrap:anywhere; }
+ul { margin:8px 0; padding-left:20px; }
+.choice { display:flex; gap:10px; align-items:flex-start; font-weight:400; padding:8px; border:1px solid var(--line); border-radius:8px; margin:6px 0; cursor:pointer; }
+.choice input { margin-top:7px; }
+details { margin-top:8px; } summary { cursor:pointer; color:var(--soft); }
+.book a { color:var(--go); overflow-wrap:anywhere; }
+.preview { border:1px solid var(--line); border-radius:8px; padding:4px 14px 12px; margin-top:10px; }
+.preview pre { font:inherit; font-size:15px; white-space:pre-wrap; overflow-wrap:anywhere; max-height:260px; overflow:auto; margin:4px 0; }
+.book img.big { width:180px; height:auto; display:block; }
+.checks { list-style:none; padding:0; } .checks li::before { font-weight:700; margin-right:8px; } .checks .good::before { content:"\2713"; color:var(--ready); } .checks .later::before { content:"\2026"; color:var(--check); } .checks .wrong::before { content:"\2717"; color:var(--bad); }
+.tick audio { display:block; width:100%; margin:4px 0 10px; }
+.note { color:var(--bad); font-weight:600; }
+.folders { max-height:300px; overflow:auto; margin-top:10px; border:1px solid var(--line); border-radius:8px; }
+.folders button { display:block; width:100%; text-align:left; border:0; border-bottom:1px solid var(--line); border-radius:0; background:none; }
+#busy, #error { padding:12px 16px; border-radius:8px; margin-bottom:16px; border:1px solid var(--line); background:var(--card); }
+#error { border-color:var(--bad); color:var(--bad); }
+#ruleShow { white-space:pre-wrap; overflow-wrap:anywhere; max-height:320px; overflow:auto; margin:8px 0 14px; } #ruleShow a { color:var(--go); }
+#addResult.good { color:var(--ready); font-weight:600; } #addResult.wrong { color:var(--bad); font-weight:600; }
+#ruleResult { font-weight:600; }
+#keyResult.good { color:var(--ready); font-weight:600; } #keyResult.wrong { color:var(--bad); font-weight:600; }
+nav { display:flex; gap:4px; flex-wrap:wrap; border-bottom:1px solid var(--line); margin-bottom:18px; } nav button { border:0; border-bottom:3px solid transparent; border-radius:0; background:none; color:var(--soft); }
+nav button[aria-current] { color:var(--ink); border-bottom-color:var(--go); font-weight:600; }
+#pasteResult, #settingsResult, #removeResult { font-weight:600; }
+[hidden] { display:none !important; }
+main.wide { max-width:1400px; }
+.split { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:0 22px; align-items:start; }
+#lastUp { color:var(--ready); font-weight:600; border-left:6px solid var(--ready); }
+.ready-site { display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap; padding:12px 0; border-top:1px solid var(--line); } .ready-site b { display:block; }
+#readyResult, #trackResult { font-weight:600; }
+#ownBox { margin:0; } #ownBox > summary h2 { display:inline; }
+.kinds { display:flex; flex-wrap:wrap; gap:4px 18px; }
+.fold { margin-bottom:16px; } .fold > summary { font-weight:600; color:var(--ink); padding:10px 0; } .fold > div { max-width:900px; }
+@media (max-width:900px) { .split { grid-template-columns:minmax(0,1fr); } }
+@media (max-width:520px) { .book { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><h1>Book Upload Helper</h1></div>
+  <nav aria-label="Pages"><button data-page="check">Check books</button><button data-page="results">Results</button><button data-page="sites">Sites</button><button data-page="settings">Settings</button></nav>
+
+  <section id="newer" class="card" hidden><h2>There's a newer version of this helper</h2><div id="newerText"></div><p id="newerHow"></p><p><button id="newerLater">Not now</button></p></section>
+  <section id="news" class="card" hidden><h2>What's new in the helper</h2><div id="newsText"></div><p><button class="go" id="newsOk">OK, got it</button></p></section>
+  <div id="error" role="alert" hidden></div>
+  <div id="busy" role="status" hidden></div>
+  <div id="page-check">
+  <section class="card">
+    <h2>Where are your books?</h2>
+    <div class="row"><input type="text" id="folder" class="grow" aria-label="Folder with your books"><button id="choose">Choose folder</button><button class="go" id="scan">Check books</button></div>
+    <div id="siteRow" hidden><label for="site">Choose a site to check them against</label><div class="row"><select id="site" class="grow"></select><button id="newSite">Add a site</button></div></div>
+    <div id="browser" hidden>
+      <p class="soft" id="here"></p>
+      <div class="row"><button id="up">Go up</button><button class="go" id="use">Use this folder</button></div>
+      <div class="folders" id="folders"></div>
+    </div>
+    <p class="soft">Your books are only read. Nothing is renamed or deleted, and nothing is moved or uploaded unless you press the button for it.</p>
+    <details id="tidyBox"><summary>Tidy up this folder</summary>
+      <p class="soft" id="tidyText"></p>
+      <div id="tidyList"></div>
+      <p id="tidyGo" hidden><button class="go" id="tidyMove">Move the ticked ones</button></p>
+    </details>
+    <div class="soft" id="tidyResult" role="status"></div>
+  </section>
+  <div id="iconOffer" class="card" hidden><div class="row"><span class="grow">Would you like an icon on your desktop to start this?</span><button class="go" id="iconYes">Yes please</button><button id="iconNo">No thanks</button></div></div>
+  </div>
+
+
+  <div id="page-results" hidden>
+  <div id="nothing" class="card">Nothing here yet. Go to Check books first.</div>
+  <div id="summary" hidden class="card"><h2>Your books</h2><div id="counts"></div>
+    <p id="again" class="soft" hidden><span id="againText"></span> <button id="fresh">Check everything again</button></p>
+    <details id="pasteBox"><summary>Is there another site to check? Paste its search results</summary>
+      <ol><li>On that site, search for your books, for example by author.</li><li>On the results page press Ctrl+A, then Ctrl+C. That copies everything on it.</li><li>Click in the box below and press Ctrl+V.</li></ol>
+      <textarea id="pasteText" aria-label="Search results from the site"></textarea>
+      <p class="row"><button class="go" id="paste">Compare with my books</button><button id="forget" hidden>Forget what I pasted</button></p>
+      <p id="pasteResult" role="status"></p>
+    </details>
+  </div>
+  <div id="books" class="split" hidden>
+    <section aria-labelledby="goTitle"><h2 id="goTitle"></h2><p id="lastUp" class="card good" role="status" hidden></p><div id="goBooks"></div><p class="soft" id="goNone" hidden>None at the moment.</p></section>
+    <section aria-labelledby="lookTitle"><h2 id="lookTitle"></h2><div id="lookBooks"></div><p class="soft" id="lookNone" hidden>Nothing to check.</p></section>
+  </div>
+  <details id="beforeBox" class="fold" hidden><summary></summary><div id="beforeBooks"></div></details>
+  <details id="thereBox" class="fold" hidden><summary></summary><div id="thereBooks"></div></details>
+  <details id="doneBox" class="fold" hidden><summary></summary><div id="doneBooks"></div></details>
+
+  <section class="card" id="makeCard" hidden>
+    <h2 id="makeTitle">Make the files</h2>
+    <p id="upText" hidden>Press Upload on each green book. You see what will be sent first, and nothing goes up until you say yes.</p>
+    <details id="ruleCard" hidden open><summary></summary><div id="ruleShow"></div></details>
+    <details id="hand" open><summary id="handTitle"></summary>
+    <p id="makeText"></p>
+    <div class="row"><button class="go" id="make"></button><button id="open">Open the Finished folder</button></div></details>
+  </section>
+  </div>
+
+  <div id="page-sites" hidden>
+  <section class="card" id="readyCard" hidden>
+    <h2>Ready-made sites</h2>
+    <p class="soft">Their rules are already filled in. You only add your own key.</p>
+    <div id="readyList"></div>
+    <p id="readyResult" role="status"></p>
+  </section>
+  <section class="card" id="siteKeys" hidden>
+      <h2>Your sites</h2>
+      <label for="keySite">Pick a site to change it</label>
+      <select id="keySite"></select>
+      <p class="soft" id="handNote" hidden></p>
+      <div id="keyPart">
+      <label for="siteKey">Your API key</label>
+      <input type="password" id="siteKey" autocomplete="off">
+      <div class="soft" id="keyNote"></div>
+      <p class="row"><button id="testKey">Test</button><button class="go" id="saveKey">Save key</button></p>
+      </div>
+      <p id="keyResult" role="status"></p>
+      <details id="trackBox"><summary>Tracker address, for making the .torrent file</summary>
+        <label for="siteTracker" id="trackLabel"></label>
+        <input type="password" id="siteTracker" autocomplete="off">
+        <div class="soft" id="trackNote"></div>
+        <p class="row"><button class="go" id="saveTrack">Save address</button><button id="dropTrack" hidden>Delete the saved address</button></p>
+        <p id="trackResult" role="status"></p>
+      </details>
+      <details id="ruleBox"><summary>Site rules</summary>
+        <p id="ruleReady" hidden><button id="useReady">Use the ready-made rules</button> <span class="soft">This replaces what is below.</span></p>
+        <label for="ruleText">The site's rules</label>
+        <textarea id="ruleText"></textarea>
+        <div class="soft">You'll see them again before you upload.</div>
+        <p class="soft">These are the ones Book Upload Helper can check for you:</p>
+        <label for="ruleKbps">Lowest audiobook quality, in kbps (0 means any)</label>
+        <input type="number" id="ruleKbps" min="0" max="512">
+        <label for="ruleTypes">Allowed file types, like M4B, MP3, EPUB (empty means any)</label>
+        <input type="text" id="ruleTypes">
+        <label><input type="checkbox" id="ruleExtras"> No extra files, only the book and its cover</label>
+        <p><button class="go" id="saveRules">Save rules</button></p>
+        <p id="ruleResult" role="status"></p>
+      </details>
+      <details id="removeBox"><summary>Remove this site</summary>
+        <p id="removeTitle"></p>
+        <ul id="removeList"></ul>
+        <p class="soft">This won't touch your books, or anything in your torrent program. Your API key is only deleted from this program's folder. If you saved it anywhere else, or use it in another program, it stays there. It also still works on the site until you delete it there.</p>
+        <p><b>This can't be undone.</b></p>
+        <p class="row"><button class="danger" id="removeYes">Yes, remove it</button><button id="removeNo">Keep it</button></p>
+      </details>
+  </section>
+  <p id="removeResult" role="status"></p>
+  <section class="card">
+    <details id="ownBox" open><summary><h2>Add your own site</h2></summary>
+    <p class="soft">First check that its rules allow tools like this one.</p>
+    <label for="addName">Its name</label>
+    <input type="text" id="addName" maxlength="40" autocomplete="off">
+    <label for="addAddress">Its address</label>
+    <input type="text" id="addAddress" placeholder="https://example.com" autocomplete="off">
+    <label for="addKey">Your API key from that site (leave empty if it doesn't have one)</label>
+    <input type="password" id="addKey" autocomplete="off">
+    <div class="soft">With a key I can try to check if your books are already there. Without one, you search there yourself.</div>
+    <label for="addText">Its upload rules, copied and pasted</label>
+    <textarea id="addText"></textarea>
+    <div class="soft">You'll see them again before you upload. I can't understand them, so fill in the ones I can check for you:</div>
+    <label for="addKbps">Lowest audiobook quality, in kbps (0 means any)</label>
+    <input type="number" id="addKbps" min="0" max="512" value="0">
+    <label for="addTypes">Allowed file types, like M4B, MP3, EPUB (empty means any)</label>
+    <input type="text" id="addTypes">
+    <label><input type="checkbox" id="addExtras"> No extra files, only the book and its cover</label>
+    <p class="row"><button class="go" id="addSite">Add site</button><button id="addPlain" hidden>Add it anyway, I'll search there myself</button></p>
+    <details><summary>I was given a site file</summary>
+      <p class="soft">Only use a file from someone you trust, because it's a small program.</p>
+      <input type="file" id="addFile" accept=".py" aria-label="Site file">
+    </details>
+    </details>
+    <p id="addResult" role="status"></p>
+  </section>
+  </div>
+
+  <div id="page-settings" hidden>
+  <section class="card" id="settings">
+    <h2>Making files by hand</h2>
+    <p class="soft">Only for when you check your books without choosing a site. For a site in your list, its tracker address goes on the Sites page.</p>
+    <label for="tracker">Your tracker address</label>
+    <input type="password" id="tracker" autocomplete="off">
+    <div class="soft" id="trackerNote"></div>
+    <p id="trackerGone" hidden><button id="forgetTracker">Delete the saved address</button></p>
+    <details><summary>More settings (most people can leave these alone)</summary>
+    <label for="source">Source tag for the torrent (leave empty if you don't know)</label>
+    <input type="text" id="source">
+    <label for="kbps">Lowest audiobook quality you allow, in kbps (0 means any)</label>
+    <input type="number" id="kbps" min="0" max="512">
+    <label for="template">Description template</label>
+    <textarea id="template" style="min-height:260px" spellcheck="false"></textarea>
+    <div class="soft">Words in { } are filled in for each book. You can use: {title} {subtitle} {author} {narrator} {series} {length} {format} {bitrate} {size} {released} {publisher} {language} {isbn} {type} {description}. A line is left out when there is nothing to put in it.</div>
+    </details>
+    <p class="row"><button class="go" id="saveSettings">Save settings</button></p>
+    <p id="settingsResult" role="status"></p>
+  </section>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props || {}); e.append(...kids.filter(k => k)); return e; };
+let books = {}, site = "", last = "", timer = null, unsaved = false;
+async function call(what, data) {
+  let r;
+  try { r = await (await fetch("/api/" + what, { method: "POST", headers: { "X-Token": "%%TOKEN%%" }, body: JSON.stringify(data || {}) })).json(); }
+  catch (e) { r = { error: "Book Upload Helper has stopped. Start it again, then reload this page." }; }
+  if (what !== "state" || r.error) showError(r.error);
+  return r;
+}
+function showError(t) { $("error").hidden = !t; $("error").textContent = t || ""; if (t) $("error").scrollIntoView({ block: "nearest" }); }
+async function act(what, data) { const r = await call(what, data); if (!r.error) { unsaved = false; await refresh(true); } return r; }
+async function refresh(force) {
+  clearTimeout(timer);
+  const s = await call("state");
+  if (s.books) {
+    $("busy").hidden = !s.busy; $("busy").textContent = s.busy;
+    document.querySelectorAll("button").forEach(b => { if (!b.closest("#page-settings, #page-sites, nav")) b.disabled = !!s.busy || !!b.dataset.locked; });
+    const now = !!s.busy + JSON.stringify(s.books), text = s.rules && s.rules.text || "";
+    if (site !== (s.upload || "") || !$("handTitle").textContent) {
+      site = s.upload || ""; $("hand").open = !site; $("upText").hidden = !site; $("makeTitle").textContent = site ? "Upload" : "Make the files";
+      $("handTitle").textContent = site ? "Rather do it by hand? Make the files" : "What this does";
+    }
+    $("makeText").textContent = site ? "You don't need this if you use the Upload buttons. For each ready book it makes the description, the cover and a .torrent file." : "For each ready book this makes the description, the cover and the .torrent file. You then upload them to the site yourself.";
+    $("again").hidden = !s.again || !!s.busy; books = { folder: s.folder, site: s.rules && s.rules.name || "" };
+    $("againText").textContent = s.again === 1 ? "I remembered 1 of these from last time." : `I remembered ${s.again} of these from last time.`;
+    $("ruleCard").hidden = !text;
+    if (text && $("ruleShow").textContent !== text) {
+      $("ruleCard").firstChild.textContent = `Before you upload to ${s.rules.name}`;
+      $("ruleShow").replaceChildren(...text.split(/(https?:\/\/[^\s<>"]+)/).map((t, i) => i % 2 ? el("a", { href: t, textContent: t, target: "_blank", rel: "noreferrer" }) : t));
+    }
+    if ((now !== last && !unsaved) || force) { last = now; draw(s.books, !!s.busy); }
+    if (s.busy) timer = setTimeout(refresh, 1000);
+  }
+}
+function draw(books, busy) {
+  const list = Object.entries(books);
+  $("summary").hidden = !list.length; $("nothing").hidden = !!list.length || busy;
+  document.querySelector("[data-page=results]").textContent = list.length ? `Results (${list.length})` : "Results";
+  const todo = list.filter(x => x[1].status === "ready" && !x[1].made && !x[1].uploaded).length;
+  $("makeCard").hidden = !list.length;
+  $("make").textContent = todo === 1 ? "Make files for 1 ready book" : `Make files for ${todo} ready books`;
+  $("make").disabled = busy || !todo;
+  const groups = { go: [], look: [], there: [], done: [], before: [] };
+  list.forEach(x => groups[group(x[1])].push(x));
+  for (const k in groups) $(k + "Books").replaceChildren(...groups[k].map(([id, b]) => card(id, b, busy)));
+  const n = k => groups[k].length, name = (list.find(x => x[1].site) || [0, { site: { name: "the site" } }])[1].site.name;
+  $("books").hidden = !list.length;
+  $("goTitle").textContent = `${site ? "Ready to upload" : "Ready"} (${n("go")})`; $("goNone").hidden = !!n("go"); $("lookTitle").textContent = `Please check (${n("look")})`; $("lookNone").hidden = !!n("look");
+  $("beforeBox").hidden = !n("before"); $("beforeBox").firstChild.textContent = `Done before (${n("before")}). Nothing to do for these`;
+  $("thereBox").hidden = !n("there"); $("thereBox").firstChild.textContent = `Looks like it's already on ${name} (${n("there")}). Nothing to do, unless it's a different book`;
+  $("doneBox").hidden = !n("done"); $("doneBox").firstChild.textContent = `Done (${n("done")})`;
+  $("counts").textContent = `${list.length} ${list.length === 1 ? "book" : "books"}: ${n("go")} ready, ${n("look")} to check` + (n("there") ? `, ${n("there")} already on ${name}` : "") + (n("done") ? `, ${n("done")} done` : "") + (n("before") ? `, ${n("before")} done before` : "") + ".";
+  const up = list.filter(x => x[1].uploaded && !x[1].before), fresh = up.filter(x => !seenUp.has(x[0]));
+  if (!list.length || !up.length) { seenUp.clear(); $("lastUp").hidden = true; }
+  if (fresh.length) { const b = fresh[fresh.length - 1][1]; fresh.forEach(x => seenUp.add(x[0])); $("lastUp").hidden = group(b) !== "done"; $("lastUp").textContent = `${b.details.title}: ${b.uploaded.text} It's under Done now.`; }
+}
+const seenUp = new Set();
+function group(b) {      // which list a book belongs in
+  if (b.lost) return "look";
+  if (b.uploaded) return (b.uploaded.checks || []).some(c => !c.ok) ? "look" : b.before ? "before" : "done";
+  if (b.made) return b.before ? "before" : "done";
+  if (b.status === "ready") return "go";
+  return b.status === "check" && b.site && b.site.state === "there" && b.pick !== null ? (b.before || b.mine ? "before" : "there") : "look";      // when the site has it, the rest doesn't matter
+}
+const time = m => m >= 60 ? `${Math.floor(Math.round(m) / 60)}h ${String(Math.round(m) % 60).padStart(2, "0")}m` : `${Math.round(m || 0)}m`;
+function card(id, b, busy) {
+  const d = b.details || {}, body = el("div", { className: "grow" });
+  const words = { ready: b.lost ? "Did it arrive?" : b.uploaded ? "Uploaded" : b.made ? "Done" : "Ready", check: "Please check", bad: "Can't be used", wait: "Not finished yet" };
+  const author = () => {      // three places to look this book up. They only open in the browser, nothing is read from them
+    const t = (d.title || b.title || "").replace(/\s*[(\[].*?[)\]]/g, "").trim(), who = (d.author || b.author || "").split(/,|&/)[0].trim(), q = encodeURIComponent;
+    const places = [["Author's website", "/author/" + id], ["Goodreads", "https://www.goodreads.com/search?q=" + q(`${t} ${who}`.trim())], ["Fantastic Fiction", "https://www.fantasticfiction.com/search/?searchfor=" + (who ? "author" : "book") + "&keywords=" + q(who || t)]];
+    return el("div", { className: "look" }, el("span", { className: "soft", textContent: "Check this book on:" }), ...places.slice(0, t ? 3 : 1).map(([name, href]) => el("a", { href, target: "_blank", rel: "noreferrer", textContent: name })));
+  };
+  const btn = (text, fn, go) => el("button", { textContent: text, onclick: fn, disabled: busy, className: go ? "go" : "" });
+  body.append(...[el("div", { className: "state", textContent: b.lost ? words.ready : (b.mine || b.uploaded) && b.status === "check" ? "Uploaded" : words[b.status] }), el("h3", { textContent: d.title || b.name }),
+    el("div", { className: "soft", textContent: [d.author && "by " + d.author, d.narrator && "read by " + d.narrator, d.series, b.minutes && time(b.minutes), b.format, b.kbps && b.kbps + " kbps"].filter(Boolean).join(" · ") }),
+    b.status !== "ready" && el("div", { className: "soft", textContent: "Folder or file: " + b.name }),
+    (d.author || b.author) && !b.lost && !b.uploaded && !b.made && !(b.preview && (b.preview.ticks || []).some(t => t.author)) && author()].filter(Boolean));
+  if (b.lost) {      // sent, but the site never gave a proper answer. Only this matters now
+    const l = b.lost, hits = l.hits || [];
+    body.append(el("p", { textContent: l.why }), el("p", {}, el("b", { textContent: l.text })));
+    if (hits.length) body.append(el("ul", {}, ...hits.map(h => el("li", {}, el("a", { href: h.link, target: "_blank", rel: "noreferrer", textContent: h.name }), " ", btn("This is my upload", () => act("lost", { id, do: "mine", link: h.link }))))));
+    body.append(el("p", { className: "row" }, btn("Look again", () => act("lost", { id, do: "look" }), true), l.again && btn("I looked too, it isn't there", () => act("lost", { id, do: "again" }))));
+    if (b.upload_note) body.append(el("p", { className: "note", textContent: b.upload_note }));
+    return el("section", { className: "card book check" }, d.cover ? el("img", { src: d.cover, alt: "", referrerPolicy: "no-referrer" }) : el("div", { className: "nopic" }), body);
+  }
+  if (b.problems.length && !b.uploaded) body.append(el("ul", {}, ...b.problems.map(p => el("li", { textContent: p }))));
+  if (b.site) {
+    if (b.site.state === "similar" && b.site.other_author) body.append(el("p", { textContent: `Not found on ${b.site.name}. It only has the same title by someone else:` }));
+    if (b.site.hits.length && !b.uploaded) body.append(el("ul", {}, ...b.site.hits.map(h => el("li", {}, h.link ? el("a", { href: h.link, target: "_blank", rel: "noreferrer", textContent: h.name }) : h.name))));
+    if (b.site.state === "byhand" && !b.made && !b.pasted.length) {
+      if (b.ok || b.site.looked) body.append(el("p", { textContent: b.ok ? `You looked on ${b.site.name}.` : `It isn't in the ${b.site.name} results you pasted.` }));
+      else body.append(el("p", {}, el("a", { href: b.site.link, target: "_blank", rel: "noreferrer", textContent: `Open ${b.site.name}` }), ` and search for ${(d.author || "the author").split(/,|&/)[0].trim()}. Then copy the whole page and paste it above, under "Paste its search results". That checks all your books by this author at once.`));
+    }
+    const also = b.uploaded ? [] : b.site.also || [];
+    if (b.site.state === "none" && !b.uploaded) body.append(el("p", { textContent: also.length ? `${b.site.name} doesn't have this ${b.kind.toLowerCase()} yet, but it has the same title as ${also[0].what}:` : `Not found on ${b.site.name}.` }));
+    else if (also.length) body.append(el("p", { textContent: `It also has the same title as ${also[0].what}:` }));
+    if (also.length) body.append(el("ul", {}, ...also.map(h => el("li", {}, h.link ? el("a", { href: h.link, target: "_blank", rel: "noreferrer", textContent: h.name }) : h.name))));
+  }
+  if (b.pasted.length) body.append(el("p", { className: "soft", textContent: "In the results you pasted:" }), el("ul", {}, ...b.pasted.map(t => el("li", { textContent: t }))));
+  if (b.uploaded) body.append(el("p", {}, b.uploaded.text + " ", b.uploaded.link && el("a", { href: b.uploaded.link, target: "_blank", rel: "noreferrer", textContent: "Open its page" })),
+    ...(b.uploaded.checks && b.uploaded.checks.length ? [el("ul", { className: "checks" }, ...b.uploaded.checks.map(c => el("li", { className: c.ok ? "good" : c.ok === false ? "wrong" : "later", textContent: c.text })))] : []),
+    ...((b.uploaded.checks || []).some(c => !c.ok) ? [el("p", {}, btn("Check again", () => act("recheck", { id })))] : []));
+  else if (b.status === "ready" && site) {
+    if (b.preview && b.preview.join) {
+      const n = b.preview.join.number, on = b.preview.site, seen = ((b.site && b.site.also) || [])[0], mine = b.kind.toLowerCase();
+      body.append(el("div", { className: "preview" }, el("p", {}, el("b", { textContent: seen ? `${on} has this as ${seen.what}, but not as an ${mine}.` : `${on} already knows this book, but I can't see what it has.` })),
+        el("p", { textContent: seen ? `It keeps them together, so your ${mine} goes in next to ${seen.what.replace(/^an? /, "the ")}. Nothing has gone up yet.` : `Nothing has gone up yet. Search for the book on ${on} (its number there is ${n}). If you're not sure it's the same one, press Not now.` }),
+        el("p", { textContent: seen ? `Open the link above first and check the author. If that ${seen.what.replace(/^an? /, "")} is by someone else, press Not now.` : "Only add yours if the title and the author are the same." }),
+        el("p", { className: "row" }, btn(`Add my ${mine}`, () => act("join", { id, number: n }), true), btn("Not now", () => act("cancel", { id })))));
+    } else if (b.preview) {
+      const name = el("input", { type: "text", value: b.preview.name, readOnly: b.preview.fixed, oninput: () => unsaved = true });
+      const ticks = (b.preview.ticks || []).map(t => [el("input", { type: "checkbox" }), t.text || t, t.play, t.author, t.why]), c = b.preview.choices, kinds = c ? c.options.map(o => [el("input", { type: c.one ? "radio" : "checkbox", name: "kind" + id, checked: c.picked.includes(o) }), o]) : [], picked = () => kinds.filter(k => k[0].checked).map(k => k[1]);
+      const yes = btn("Yes, upload it", () => act("upload", { id, name: name.value, ticked: ticks.length, picked: picked() }), true);
+      const todo = el("p", { className: "soft" });
+      const lock = () => { if (ticks.every(t => t[0].checked) && (!c || picked().length >= c.least)) delete yes.dataset.locked; else yes.dataset.locked = "1"; yes.disabled = !$("busy").hidden || !!yes.dataset.locked; todo.textContent = c && picked().length < c.least ? c.one ? "Pick one above first." : `Tick at least ${c.least} kinds of story above.` : ticks.every(t => t[0].checked) ? "" : "Tick every box above first."; };
+      [...ticks, ...kinds].forEach(t => t[0].onchange = () => { unsaved = true; lock(); }); lock();
+      body.append(el("div", { className: "preview" }, el("p", {}, el("b", { textContent: `Look it over. This is what goes on ${b.preview.site}:` })), b.preview.cover && el("img", { className: "big", src: "/cover/" + b.preview.cover, alt: "The cover that will be used" }),
+        b.preview.small && el("p", { className: "note", textContent: b.preview.small }), el("label", {}, "Name", name),
+        (b.preview.facts || []).length && el("ul", { className: "soft" }, ...b.preview.facts.map(f => el("li", { textContent: f }))),
+        c && el("p", {}, el("b", { textContent: c.text })), c && el("div", { className: "kinds" }, ...kinds.map(([box, o]) => el("label", { className: "choice" }, box, o.replace(/\./g, " ")))),
+        el("label", { textContent: "Description" }), el("pre", { textContent: b.preview.description.replace(/\[\/?\w+(=[^\]]*)?\]/g, "") }), el("p", { className: "soft", textContent: b.preview.size + ". It will seed from where the book is now, so don't move or delete it afterwards." }),
+        ticks.length && el("p", {}, el("b", { textContent: ticks.length === 1 ? "Tick this when you're sure:" : "Tick these when you're sure:" })),
+        ...ticks.map(([box, text, play, site, why]) => el("div", { className: "tick" }, el("label", { className: "choice" }, box, text), why && el("div", { className: "soft", textContent: why }), site && author(),
+          play && el("audio", { controls: true, preload: "none", src: "/play/" + play, ariaLabel: "Play the start of the book", onerror: e => e.target.replaceWith("I can't play this file here, so please open it on your computer.") }))),
+        ticks.length && el("p", { className: "soft", textContent: "Something wrong? Press Not now, then open Fix it here and use Change the details. That corrects the name and the description together." }),
+        todo, el("p", { className: "row" }, yes, btn("Not now", () => act("cancel", { id })))));
+    } else if (b.refused) body.append(el("p", { textContent: "It can't be uploaded from here. You can still make its files below." }));
+    else body.append(el("p", {}, btn("Upload to " + site, () => act("prepare", { id }), true)));
+  }
+  if (b.upload_note) body.append(el("p", { className: "note", textContent: b.upload_note }));
+  if (b.made) body.append(el("p", { textContent: "Files made. " + (b.note || "") }));
+  if ((b.status === "check" || b.status === "ready") && !b.made && !b.uploaded && !b.preview) {
+    const open = b.status === "check" && (b.pick === null || b.problems.some(p => /^(Your copy is|Your file says|The book I found)/.test(p)));      // the person has to choose; otherwise everything is tucked under one line
+    const fix = el("details", {}, el("summary", { textContent: "Something wrong? Fix it here" })), to = open ? body : fix;
+    if (b.choices.length && (b.status === "check" || b.choices.length > 1)) {
+      const box = el("div");
+      b.choices.forEach((c, n) => box.append(el("label", { className: "choice" }, el("input", { type: "radio", name: "pick" + id, checked: b.pick === n, disabled: busy, onchange: () => act("pick", { id, n }) }),
+        el("span", {}, c.title + (c.subtitle ? ": " + c.subtitle : ""), el("br"), el("span", { className: "soft", textContent: [c.author, c.narrator && "read by " + c.narrator, c.minutes && time(c.minutes), c.released, c.from].filter(Boolean).join(" · ") })))));
+      box.append(el("label", { className: "choice" }, el("input", { type: "radio", name: "pick" + id, checked: b.pick === null, disabled: busy, onchange: () => act("pick", { id, n: null }) }), "None of these"));
+      to.append(box);
+    }
+    const t = el("input", { type: "text", value: b.title || "", ariaLabel: "Title" }), a = el("input", { type: "text", value: b.author || "", ariaLabel: "Author" });
+    [t, a].forEach(x => x.oninput = () => unsaved = true);
+    to.append(el("details", { open: b.status === "check" && b.pick === null }, el("summary", { textContent: "Search again" }), el("label", {}, "Title", t), el("label", {}, "Author", a),
+      el("p", {}, btn("Search", () => act("search", { id, title: t.value, author: a.value })))));
+    const names = { title: "Title", subtitle: "Subtitle", author: "Author", narrator: "Narrator", series: "Series", released: "Released", publisher: "Publisher", language: "Language", isbn: "ISBN", description: "Description" }, inputs = {};
+    const form = el("details", {}, el("summary", { textContent: "Change the details" }));
+    for (const k in names) { inputs[k] = el(k === "description" ? "textarea" : "input", { value: d[k] || "", oninput: () => unsaved = true }); if (k !== "description") inputs[k].type = "text"; form.append(el("label", {}, names[k], inputs[k])); }
+    form.append(el("p", {}, btn("Save details", () => act("edit", { id, details: Object.fromEntries(Object.entries(inputs).map(([k, x]) => [k, x.value])) }))));
+    to.append(form);
+    if (b.status === "check") body.append(el("p", {}, btn(b.site && b.site.state === "byhand" && !b.pasted.length && b.problems.length === 1 && !b.site.looked ? `I looked, it isn't on ${b.site.name}` : "I've checked it, use it anyway", () => act("ok", { id, ok: true }))));
+    else if (b.ok) body.append(el("p", {}, btn("Undo: I still need to check this", () => act("ok", { id, ok: false }))));
+    if (!open) body.append(fix);
+  }
+  return el("section", { className: "card book " + b.status }, d.cover ? el("img", { src: d.cover, alt: "", referrerPolicy: "no-referrer" }) : el("div", { className: "nopic" }), body);
+}
+let keys = [], kinds = {}, readyOnes = [];
+function siteParts() {      // only show what this site needs
+  const name = $("keySite").value, k = kinds[name] || {}, r = readyOnes.find(x => x.name === name);
+  $("keyPart").hidden = !k.key; $("handNote").hidden = !k.hand;
+  $("handNote").textContent = `I can't search ${name}, so you look there yourself first. I check your books against its rules and make the files. Then you upload them on the site.`;
+  $("trackBox").hidden = !!k.upload; $("trackBox").open = false; $("trackLabel").textContent = `Your tracker address for ${name}`; $("dropTrack").hidden = !k.tracker; $("siteTracker").value = "";
+  $("trackNote").textContent = k.tracker ? "An address is saved. Leave this empty to keep it." : "Copy it from the site's upload page. It's saved only on this computer and only used for this site. Never share it, because it belongs to your account.";
+  $("ruleReady").hidden = !(r && r.rules);
+}
+function pick(name) { $("keySite").value = name; $("keySite").onchange(); }
+function drawReady() {
+  $("readyCard").hidden = !readyOnes.length;
+  $("readyList").replaceChildren(...readyOnes.map(r => el("div", { className: "ready-site" }, el("div", { className: "grow" }, el("b", { textContent: r.name }), el("span", { className: "soft", textContent: `${r.takes}. ${r.does}` })),
+    r.newer ? el("button", { className: "go", textContent: "Get the newer version", onclick: () => ready(r.name, "newer") }) : r.added ? el("span", { className: "soft", textContent: "\u2713 In your list" }) : el("button", { className: "go", textContent: "Add", ariaLabel: "Add " + r.name, onclick: () => ready(r.name, "add") }))));
+}
+async function ready(name, what) {
+  const r = await call("ready", { name, do: what }); showError("");
+  if (r.error) { $("readyResult").textContent = r.error; return; }
+  await loadSettings(); $("site").value = name; pick(name);
+  $("readyResult").textContent = what === "newer" ? `${name} is up to date.` : what === "rules" ? "" : `${name} is added.` + (kinds[name].hand ? " Its rules are filled in." : " Its rules are filled in. Now add your key below.");
+  if (what === "add") { $("siteKeys").scrollIntoView({ block: "start" }); if (kinds[name].key) $("siteKey").focus({ preventScroll: true }); }
+  if (what === "rules") $("ruleResult").textContent = "Done. Check your books again to use these rules.";
+}
+function keyNote() { $("keyNote").textContent = keys.includes($("keySite").value) ? "A key is saved. Leave this empty to test it, or paste a new one to replace it." : "It's saved only on this computer. Never share it, because it belongs to your account."; }
+function keyResult(text, good) { $("keyResult").textContent = text; $("keyResult").className = good ? "good" : "wrong"; }
+async function keyAct(what) {
+  const name = $("keySite").value;
+  $("testKey").disabled = $("saveKey").disabled = $("keySite").disabled = true;
+  $("keyResult").className = ""; $("keyResult").textContent = what === "testkey" ? "Testing..." : "Saving...";
+  const r = await call(what, { name, key: $("siteKey").value });
+  $("testKey").disabled = $("saveKey").disabled = $("keySite").disabled = false;
+  showError(""); keyResult(r.error || r.text, r.ok);
+  if (what === "savekey" && r.ok) { $("siteKey").value = ""; if (!keys.includes(name)) keys.push(name); keyNote(); }
+}
+async function rules(save) {
+  const r = await call("rules", Object.assign({ name: $("keySite").value }, save && { save: true, text: $("ruleText").value, kbps: $("ruleKbps").value, types: $("ruleTypes").value, no_extras: $("ruleExtras").checked }));
+  $("ruleResult").textContent = r.error ? r.error : save ? "Saved. Check your books again to use these rules." : "";
+  if (r.error) return showError("");
+  $("ruleText").value = r.text; $("ruleKbps").value = r.kbps; $("ruleTypes").value = r.types; $("ruleExtras").checked = r.no_extras;
+}
+function show(page) {
+  if (!$("page-" + page)) page = "check";
+  for (const b of document.querySelectorAll("nav button")) {
+    const on = b.dataset.page === page;
+    $("page-" + b.dataset.page).hidden = !on; if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  }
+  document.querySelector("main").classList.toggle("wide", page === "results");
+  if (location.hash.slice(1) !== page) location.hash = page;
+  scrollTo(0, 0);
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => { showError(""); show(b.dataset.page); });
+onhashchange = () => show(location.hash.slice(1));
+let at = { path: "", up: "" };
+async function browse(path) {
+  const r = await call("browse", { path });
+  if (r.error) return;
+  at = r; $("browser").hidden = false; $("here").textContent = r.path || "Pick a drive or folder:"; $("use").disabled = !r.path; $("up").disabled = !r.path;
+  $("folders").replaceChildren(...r.folders.map(f => el("button", { textContent: f.name, onclick: () => browse(f.path) })));
+}
+async function loadSettings(data) {
+  const s = await call("settings", data);
+  if (s.error) return false;
+  if (!s.ready) { showError("Book Upload Helper has a new version. Close the small window, start it again, then reload this page."); return false; }
+  $("source").value = s.source; $("kbps").value = s.min_kbps; $("template").value = s.template; $("tracker").value = "";
+  $("trackerGone").hidden = !s.has_tracker;
+  $("trackerNote").textContent = s.has_tracker ? "An address is saved. Leave this empty to keep it." : "Needed for the .torrent file. It's saved only on this computer. Never share it, because it belongs to your account.";
+  if (!$("folder").value) $("folder").value = s.folder;
+  $("iconOffer").hidden = !s.offer_icon;
+  const parts = list => list.flatMap(([day, lines]) => [el("div", { className: "soft", textContent: day }), el("ul", {}, ...lines.map(t => el("li", { textContent: t })))]);
+  $("news").hidden = !(s.news || []).length; $("newsText").replaceChildren(...parts(s.news || []));
+  $("newer").hidden = !(s.newer || []).length || newerSeen; $("newerText").replaceChildren(...parts(s.newer || []));
+  $("newerHow").replaceChildren(...(s.newer_link ? [el("a", { href: s.newer_link, target: "_blank", rel: "noreferrer", textContent: "Get it here" }), ": press the green Code button, then Download ZIP. Close this helper, unpack the new one, then copy its files over your old ones and say yes to replacing them. Your keys and your list of uploads stay."] : ["Ask the person you got this helper from for the new zip. \"Read Me.txt\" says how to put it in."]));
+  if (s.sites && !data) {
+    $("site").replaceChildren(el("option", { value: "", textContent: "Don't check a site" }), ...s.sites.map(n => el("option", { value: n, textContent: n })));
+    $("site").value = s.site; $("siteRow").hidden = false;
+    if (s.keys) {
+      keys = s.keys;
+      $("keySite").replaceChildren(...s.sites.map(n => el("option", { value: n, textContent: n })));
+      if (s.site) $("keySite").value = s.site;
+      kinds = s.kinds; readyOnes = s.ready; drawReady(); $("siteKeys").hidden = !s.sites.length;
+      if (s.sites.length) { keyNote(); siteParts(); rules(); }
+    }
+  }
+  return true;
+}
+$("tidyBox").ontoggle = async () => {
+  if (!$("tidyBox").open) return;
+  $("tidyList").replaceChildren(); $("tidyGo").hidden = true; $("tidyResult").textContent = ""; $("tidyText").textContent = "Looking...";
+  const r = await call("tidy", { path: $("folder").value }); showError("");
+  if (r.error) { $("tidyText").textContent = r.error; return; }
+  $("tidyText").textContent = r.books.length ? `These aren't seeding. The ones every site in your list already has are ticked. They move to "${r.to}". Nothing is deleted.` : "Nothing to tidy up. Every book here is seeding, or hasn't been checked on a site yet.";
+  const boxes = r.books.map(b => [el("input", { type: "checkbox", checked: b.done }), b]), lock = () => $("tidyMove").disabled = !boxes.some(b => b[0].checked);
+  $("tidyList").append(...boxes.map(([box, b]) => { box.onchange = lock; return el("label", { className: "choice" }, box, el("span", {}, el("b", { textContent: b.name }), ` (${b.size}) `, el("span", { className: "soft", textContent: b.text }))); }));
+  $("tidyGo").hidden = !boxes.length; lock();
+  $("tidyMove").onclick = async () => {
+    $("tidyMove").disabled = true;
+    const m = await call("tidymove", { path: $("folder").value, names: boxes.filter(b => b[0].checked).map(b => b[1].name) }); showError("");
+    $("tidyBox").open = false; $("tidyResult").textContent = m.error || m.text;
+  };
+};
+$("folder").oninput = () => { $("tidyBox").open = false; };
+$("iconYes").onclick = async () => { if (!(await call("icon", { yes: true })).error) $("iconOffer").replaceChildren("Done. It's on your desktop."); };
+let newerSeen = false;
+$("newerLater").onclick = () => { newerSeen = true; $("newer").hidden = true; };
+$("newsOk").onclick = async () => { if (!(await call("news", {})).error) $("news").hidden = true; };
+$("iconNo").onclick = async () => { await call("icon", {}); $("iconOffer").hidden = true; };
+$("choose").onclick = () => browse($("folder").value);
+$("up").onclick = () => browse(at.up);
+$("use").onclick = () => { $("folder").value = at.path; $("browser").hidden = true; };
+$("scan").onclick = async () => { $("browser").hidden = true; const r = await act("scan", { path: $("folder").value, site: $("site").value }); if (!r.error) { $("pasteText").value = $("pasteResult").textContent = ""; $("forget").hidden = true; show("results"); } };
+$("fresh").onclick = async () => { if (confirm("Check every book again? That takes longer, and it forgets any details you changed yourself.")) await act("scan", { path: books.folder, site: books.site, fresh: true }); };
+$("paste").onclick = async () => {
+  const text = $("pasteText").value;
+  const r = text.length > 700000 ? { error: "That's too much at once. Paste one page of results at a time." } : await call("paste", { text });
+  showError(""); $("pasteResult").textContent = r.error || r.text;
+  if (!r.error) { $("pasteText").value = ""; $("forget").hidden = false; await refresh(true); }
+};
+$("forget").onclick = async () => { const r = await call("paste", { forget: true }); if (!r.error) { $("pasteResult").textContent = "Forgotten."; $("forget").hidden = true; await refresh(true); } };
+$("make").onclick = () => act("make");
+$("open").onclick = () => call("open");
+$("testKey").onclick = () => keyAct("testkey");
+$("saveKey").onclick = () => keyAct("savekey");
+$("keySite").onchange = () => { $("siteKey").value = ""; $("keyResult").textContent = $("removeResult").textContent = ""; $("trackResult").textContent = ""; $("removeBox").open = false; keyNote(); siteParts(); rules(); };
+async function added(what, data) {
+  const buttons = [$("addSite"), $("addPlain"), $("addFile")];
+  buttons.forEach(x => x.disabled = true); $("addResult").className = ""; $("addResult").textContent = what === "addsite" && data.key && !data.plain ? "Trying the site. This can take up to a minute..." : "Adding...";
+  const r = await call(what, data);
+  buttons.forEach(x => x.disabled = false); showError(""); $("addFile").value = "";
+  $("addPlain").hidden = !r.offer;
+  $("addResult").className = r.error || r.offer ? "wrong" : "good";
+  if (r.error || r.offer) { $("addResult").textContent = r.error || r.offer; return; }
+  await loadSettings(); $("site").value = r.name; pick(r.name);
+  for (const x of ["addName", "addAddress", "addKey", "addText", "addTypes"]) $(x).value = "";
+  $("ownBox").open = false; $("addKbps").value = 0; $("addExtras").checked = false;
+  $("addResult").textContent = what === "addfile" ? `${r.name} is in your list. Now paste your key under Your sites and click Test. Then add the site's rules there.` : r.search ? `${r.name} works, and it's in your list now.` : `${r.name} is in your list now. You search there yourself, and I check your books against its rules.`;
+}
+const own = plain => added("addsite", { name: $("addName").value, address: $("addAddress").value, key: $("addKey").value, text: $("addText").value, kbps: $("addKbps").value, types: $("addTypes").value, no_extras: $("addExtras").checked, plain });
+$("addSite").onclick = () => own(false);
+$("addPlain").onclick = () => own(true);
+$("addFile").onchange = async () => { const f = $("addFile").files[0]; if (f) added("addfile", { file: f.name, text: await f.text() }); };
+$("newSite").onclick = () => { $("addResult").textContent = $("readyResult").textContent = ""; show("sites"); };
+$("useReady").onclick = () => ready($("keySite").value, "rules");
+async function track(data) {
+  const name = $("keySite").value, r = await call("sitetracker", Object.assign({ name }, data)); showError("");
+  if (!r.error) { kinds[name].tracker = !data.forget; siteParts(); $("trackBox").open = true; }
+  $("trackResult").textContent = r.error || r.text;
+}
+$("saveTrack").onclick = () => track({ tracker: $("siteTracker").value });
+$("dropTrack").onclick = () => track({ forget: true });
+$("saveRules").onclick = () => rules(true);
+$("forgetTracker").onclick = async () => { if (!(await call("forgettracker")).error) { await loadSettings(); $("settingsResult").textContent = "The address is deleted."; } };
+let leaving = "";
+$("removeBox").ontoggle = async () => {
+  if (!$("removeBox").open) return;
+  const name = $("keySite").value; leaving = ""; $("removeYes").disabled = true; $("removeResult").textContent = "";
+  const r = await call("removesite", { name }); showError("");
+  if (r.error) { $("removeBox").open = false; $("removeResult").textContent = r.error; return; }
+  leaving = name; $("removeYes").disabled = false; $("removeTitle").textContent = `If you've left ${name}, this deletes:`;
+  $("removeList").replaceChildren(...r.goes.map(t => el("li", { textContent: t })));
+};
+$("removeNo").onclick = () => $("removeBox").open = false;
+$("removeYes").onclick = async () => {
+  $("removeYes").disabled = true;
+  const r = await call("removesite", { name: leaving, sure: true }); showError("");
+  $("removeBox").open = false; $("siteKey").value = $("keyResult").textContent = $("addResult").textContent = "";
+  await loadSettings(); await refresh(true); $("removeResult").textContent = r.error || r.text;
+};
+$("saveSettings").onclick = async () => { if (await loadSettings({ save: true, tracker: $("tracker").value, source: $("source").value, min_kbps: $("kbps").value, template: $("template").value })) $("settingsResult").textContent = "Saved."; };
+show(location.hash.slice(1)); loadSettings(); refresh();
+</script>
+</body>
+</html>
