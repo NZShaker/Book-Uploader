@@ -1,0 +1,69 @@
+# HOW TO ADD A SITE
+# 1. Copy this file and name the copy after the site, ending in .py       for example  "My Site.py"
+# 2. Fill in search() below. It is the only thing you have to write.
+# 3. Start Book Upload Helper again. The site is now in the list under the folder box.
+# 4. Each person clicks Sites, picks the site, pastes their own key, then clicks Test and Save key.
+#    The key goes in a text file next to this one ("My Site key.txt"). Never share that file.
+import json
+
+NEEDS_KEY = True     # False if the site needs no key
+NAMES_HAVE_AUTHOR = False     # True only if every name on the site has the author in it. Then the same title by another author stays green
+PAUSE = 2            # seconds between two searches: follow the site's own rules
+
+
+def search(book, key, get):
+    """Return everything the site finds for this book. Book Upload Helper works out if it is the same book.
+
+    book["search_text"]   what to search for (Book Upload Helper calls this twice: title + author's last name, then title only)
+    book["kind"]          "Audiobook" or "Ebook"
+    also there if you need them: title, subtitle, author, narrator, series, format, language, isbn, publisher, released
+    key                   the person's own key
+    get(url, params, headers)   fetches a page as text and keeps to PAUSE for you
+
+    If the site doesn't answer, let the error happen. Book Upload Helper then says "check by hand", never "not there".
+    """
+    text = get("https://example.com/api/search", {"q": book["search_text"]}, {"Authorization": "Bearer " + key})
+    return [{"name": x["name"], "link": x["url"]} for x in json.loads(text)["results"]]
+    # "name" must hold the title, and the author too if the site has it, because that is what gets compared. "link" must start with https://
+    # If the site gives the author or the reader separately, add "author": x["author"] and "narrator": x["narrator"]
+    # You can add "language": x["language"] if the site gives it (like "english" or "sv"). Then other languages are left out.
+    # Don't leave out ebooks when the person has an audiobook (or the other way round). Add "other": "an e-book" (or "an audiobook"), so the person sees it.
+
+
+# Only for a site whose search doesn't show the author. Leave it out otherwise. It is asked for books with the same title.
+# def details(found, key, get):
+#     x = json.loads(get("https://example.com/api/book", {"id": found["id"]}, {"Authorization": "Bearer " + key}))      # found is one of the results from search()
+#     return {"author": x["author"], "narrator": x["narrator"]}
+
+
+# ---- UPLOADING. Leave all of this out if you only want the search. With it, each green book gets an Upload button.
+ANNOUNCE = ""        # the site's announce address without anyone's own key in it. Empty = the one from the person's Settings
+SOURCE = ""          # the source tag, if the site wants one
+
+
+def name(book):
+    """The name shown on the site. The person sees it first and can change it. Follow the site's naming rules."""
+    return "%s - %s (%s)" % (book["author"], book["title"], book["released"][:4])
+
+
+# Only if the site doesn't take every book. Asked while checking, so the person sees the reason before pressing Upload. book is the same as in name().
+# def refuses(book):
+#     return "My Site only takes M4B, and this one is %s." % book["format"] if book["format"] != "M4B" else ""
+
+
+def upload(book, key, up):
+    """Sends one book. Book Upload Helper has already checked the book, searched again and got the person's yes.
+
+    book["release_name"]   the name the person agreed to          book["text"]   the finished description
+    up.torrent    the .torrent file      up.cover    the cover, a JPG or PNG      up.mediainfo    technical details of the audio (empty for ebooks)
+    up.get, up.post        for small things first, like putting the cover on a picture site
+    up.send(url, data, files, headers)      the real upload. It works only once and is written down first, so a book is never sent twice
+
+    If something about the book isn't allowed, use:  raise ValueError("A plain message for the person")
+    up.refused(what the site said)          for a site that says no inside a normal answer
+    up.join(number)                         when the site says the book has an entry already and yours must be added to it. The person is asked, and upload() runs again with that number in book["join"]
+    """
+    answer = json.loads(up.send("https://example.com/api/upload", {"name": book["release_name"], "description": book["text"], "mediainfo": up.mediainfo},
+                                {"torrent": ("book.torrent", up.torrent, "application/x-bittorrent"), "cover": ("cover.jpg", up.cover, "image/jpeg")}, {"Authorization": "Bearer " + key}))
+    # Give back the page of the upload, and the site's own .torrent (it has the person's private address in it)
+    return {"link": answer["url"], "torrent": up.get(answer["torrent_url"], None, {"Authorization": "Bearer " + key}, raw=True)}
