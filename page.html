@@ -19,6 +19,7 @@ button { font:inherit; padding:9px 16px; border-radius:8px; border:1px solid var
 button.go { background:var(--go); border-color:var(--go); color:var(--goink); font-weight:600; }
 button.danger { background:var(--bad); border-color:var(--bad); color:var(--card); font-weight:600; }
 .look { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:8px 0; }
+.look .soft { flex-basis:100%; }
 .look a { padding:5px 11px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink); text-decoration:none; font-size:.9em; }
 .look a:hover, .look a:focus-visible { border-color:var(--go); color:var(--go); }
 button:disabled { opacity:.5; cursor:default; }
@@ -314,10 +315,11 @@ function drawMany(s, busy) {      // a whole list at once: one look over, one ye
   const count = () => { const k = m.books.length - untick.size, t = (k - 1) * m.minutes; yes.textContent = k === 1 ? "Yes, upload this 1 book" : `Yes, upload these ${k} books`; if (k) delete yes.dataset.locked; else yes.dataset.locked = "1"; yes.disabled = busy || !k; time.textContent = k > 1 ? `One every ${m.minutes} minutes, so about ${t < 90 ? t + " minutes" : Math.round(t / 30) / 2 + " hours"}. Each book is looked up on ${m.site} once more just before it goes. If anything looks odd, it stops.` : ""; };
   const rows = [...m.books].sort((a, b) => !!a.asks.length - !!b.asks.length).map(b => { const t = el("input", { type: "checkbox", id: "up" + b.id, checked: !untick.has(b.id), onchange: () => { t.checked ? untick.delete(b.id) : untick.add(b.id); count(); } });
     return el("div", { className: "pick" }, t, el("img", { src: "/cover/" + b.cover, alt: "", loading: "lazy" }), el("div", {}, el("label", { htmlFor: "up" + b.id, textContent: b.title }), el("div", { className: "soft", textContent: ["by " + b.author, b.narrator && "read by " + b.narrator, b.size].filter(Boolean).join(" · ") }), b.series && el("div", {}, el("b", { textContent: b.series })),
-      ...b.asks.map(q => el("div", { className: "ask" }, el("div", { textContent: "Tick this book only if: " + q.text }), q.why && el("div", { className: "soft", textContent: q.why }), q.author && el("a", { href: "/author/" + b.id, target: "_blank", rel: "noreferrer", textContent: "Author's website" }),
+      ...b.asks.map(q => el("div", { className: "ask" }, el("div", { textContent: "Tick this book only if: " + q.text }), q.why && el("div", { className: "soft", textContent: q.why }),
         q.play && el("audio", { controls: true, preload: "none", src: "/play/" + q.play, ariaLabel: "Play the start of the book", onerror: e => e.target.replaceWith("I can't play this file here, so please open it on your computer.") }))),
+      b.asks.length && lookUp(b.id, b.title, b.author, true),
       b.small && el("div", { className: "soft", textContent: "The cover is small." }), ...b.hits.map(h => el("div", { className: "soft" }, "Same title by someone else: ", el("a", { href: h.link, target: "_blank", rel: "noreferrer", textContent: h.name }))),
-      el("details", {}, el("summary", { textContent: "What goes on the site" }), el("p", {}, el("b", { textContent: b.name })), el("pre", { textContent: b.description.replace(/\[\/?\w+(=[^\]]*)?\]/g, "") })))); });
+      el("details", {}, el("summary", { textContent: "What goes on the site" }), el("p", {}, el("b", { textContent: b.name })), el("pre", { textContent: b.description.replace(/\[\/?\w+(=[^\]]*)?\]/g, "") }), !b.asks.length && lookUp(b.id, b.title, b.author, true)))); });
   count();
   box.replaceChildren(el("h2", { textContent: m.books.length ? "Look these over" : "Nothing to upload together" }), ...(m.books.length ? [el("p", { textContent: "Is each title, author and series number right? Untick any you don't want. The ones without a tick have a question: answer it, then tick the book." }), ...rows] : []),
     ...(m.out.length ? [el("details", { open: !m.books.length }, el("summary", { textContent: `Left out (${m.out.length})` }), el("ul", {}, ...m.out.map(o => el("li", { textContent: `${o.title}: ${o.why}` }))))] : []),
@@ -331,14 +333,16 @@ function group(b) {      // which list a book belongs in
   return b.status === "check" && b.site && b.site.state === "there" && b.pick !== null ? (b.before || b.mine ? "before" : "there") : "look";      // when the site has it, the rest doesn't matter
 }
 const time = m => m >= 60 ? `${Math.floor(Math.round(m) / 60)}h ${String(Math.round(m) % 60).padStart(2, "0")}m` : `${Math.round(m || 0)}m`;
+function lookUp(id, title, by, audio) {      // places to look this book up. They only open in the browser, nothing is read from them
+  const t = title.replace(/\s*[(\[].*?[)\]]/g, "").trim(), who = by.split(/,|&/)[0].trim(), q = encodeURIComponent;
+  const places = [["Author's website", "/author/" + id], ["Goodreads", "https://www.goodreads.com/search?q=" + q(`${t} ${who}`.trim())], ["Fantastic Fiction", "https://www.fantasticfiction.com/search/?searchfor=" + (who ? "author" : "book") + "&keywords=" + q(who || t)], ["Book Series in Order", "https://www.bookseriesinorder.com/?s=" + q(who || t)]];
+  if (audio) places.splice(1, 0, ["Audible", "https://www.audible.com/search?ipRedirectOverride=true&overrideBaseCountry=true&keywords=" + q(`${t} ${who}`.trim())]);      // without the first two words it sends people outside the US to its front page
+  return el("div", { className: "look" }, el("span", { className: "soft", textContent: "Check this book on:" }), ...places.slice(0, t ? 5 : 1).map(([name, href]) => el("a", { href, target: "_blank", rel: "noreferrer", textContent: name })));
+}
 function card(id, b, busy) {
   const d = b.details || {}, body = el("div", { className: "grow" });
   const words = { ready: b.lost ? "Did it arrive?" : b.uploaded ? "Uploaded" : b.made ? "Done" : "Ready", check: "Please check", bad: "Can't be used", wait: "Not finished yet" };
-  const author = () => {      // three places to look this book up. They only open in the browser, nothing is read from them
-    const t = (d.title || b.title || "").replace(/\s*[(\[].*?[)\]]/g, "").trim(), who = (d.author || b.author || "").split(/,|&/)[0].trim(), q = encodeURIComponent;
-    const places = [["Author's website", "/author/" + id], ["Goodreads", "https://www.goodreads.com/search?q=" + q(`${t} ${who}`.trim())], ["Fantastic Fiction", "https://www.fantasticfiction.com/search/?searchfor=" + (who ? "author" : "book") + "&keywords=" + q(who || t)]];
-    return el("div", { className: "look" }, el("span", { className: "soft", textContent: "Check this book on:" }), ...places.slice(0, t ? 3 : 1).map(([name, href]) => el("a", { href, target: "_blank", rel: "noreferrer", textContent: name })));
-  };
+  const author = () => lookUp(id, d.title || b.title || "", d.author || b.author || "", b.kind === "Audiobook");
   const btn = (text, fn, go) => el("button", { textContent: text, onclick: fn, disabled: busy, className: go ? "go" : "" });
   body.append(...[el("div", { className: "state", textContent: b.lost ? words.ready : (b.mine || b.uploaded) && b.status === "check" ? "Uploaded" : words[b.status] }), el("h3", { textContent: d.title || b.name }),
     el("div", { className: "soft", textContent: [d.author && "by " + d.author, d.narrator && "read by " + d.narrator, d.series, b.minutes && time(b.minutes), b.format, b.kbps && b.kbps + " kbps"].filter(Boolean).join(" · ") }),

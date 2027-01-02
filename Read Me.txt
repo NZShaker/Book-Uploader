@@ -31,7 +31,9 @@ They go to a folder next to this one, with "Not Needed" behind its name. Nothing
 Books that haven't been checked on a site yet aren't in the list.
 
 CHECKING A BOOK'S DETAILS
-Each book has three buttons that open in a new tab:
+Each book has buttons that open in a new tab:
+- "Audible" (audiobooks) shows the reader, the length and the series. Press "Preview" there to hear the reader, and compare the voice with your copy.
+- "Book Series in Order" searches for the author. Pick them from the list to see every series in order.
 - "Fantastic Fiction" opens the author's page there, with all their series and the number of each book.
 - "Goodreads" searches for the book there. Pick the right one from the list.
 - "Author's website" opens the author's own site. If the places don't agree, trust this one. If I don't know the site, or it's gone, it opens a web search instead.

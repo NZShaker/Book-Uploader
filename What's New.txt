@@ -1,6 +1,10 @@
 WHAT'S NEW IN BOOK UPLOAD HELPER
 The newest is at the top.
 
+2 January 2027, seventh update
+- Two more places to check a book: Audible, where "Preview" lets you hear who reads it, and Book Series in Order.
+- All the buttons are in the list from "Upload all ready books" too.
+
 2 January 2027, sixth update
 - While a list of books is going up, you can check your books on another site. Uploading there opens up when the list has finished.
 
