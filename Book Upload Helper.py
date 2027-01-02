@@ -219,20 +219,26 @@ def is_one_book(files):
     return len(albums) == 1 and "" not in albums
 
 
+NOT_BOOKS = ("lost+found", "system volume information", "recycler", "found.000")      # the computer's own folders on a drive, often locked
+
+
 def find_books(root):
     kids = sorted(os.scandir(root), key=lambda e: e.name.lower())
     if not any(k.is_dir() for k in kids) and is_one_book([k.path for k in kids if k.is_file() and k.name.lower().endswith(AUDIO + EBOOK)]):
         return [root]
     out = [k.path for k in kids if k.is_file() and k.name.lower().endswith(AUDIO + EBOOK)]
     for k in kids:
-        if k.is_dir() and not k.name.startswith((".", "$")):
+        if k.is_dir() and not k.name.startswith((".", "$")) and k.name.lower() not in NOT_BOOKS:
             out += book_folder(k.path)
     return out
 
 
 def book_folder(d):
     """One book, or a folder of book folders (an author or series folder)."""
-    kids = list(os.scandir(d))
+    try:
+        kids = list(os.scandir(d))
+    except OSError:                                            # locked: it goes in the list, so the person sees it wasn't checked
+        return [d]
     subs = [k for k in kids if k.is_dir()]
     media = [k for k in kids if k.is_file() and k.name.lower().endswith(AUDIO + EBOOK + UNFINISHED)]
     if media or not subs or all(DISC.match(s.name) for s in subs):
@@ -1146,7 +1152,7 @@ def check_site(r):
                 if there:
                     break
         r["site"] = {"name": SITE["name"], "state": "there" if there else "similar" if similar or others else "none", "hits": (there or similar or others)[:5], "other_author": bool(not there and (SITE["authors"] or not similar)), "also": also[:3]}
-        r["asked"] = time.time()
+        r["asked"], r["look"] = time.time(), LOOK
     except Exception:                                          # any trouble in a site file means "not checked", never "not there"
         r["site"] = {"name": SITE["name"], "state": "failed", "hits": []}
     judge(r)
@@ -1345,7 +1351,7 @@ def judge(r):
             now = searched_for(r)
             s["looked"] = now or bool(s.get("looked_before"))
             if now:
-                r["asked"] = time.time()
+                r["asked"], r["look"] = time.time(), LOOK
             if not s["looked"] and not r["pasted"] and not r["ok"]:
                 p.append("This isn't checked on %s yet, because I can't search there." % s["name"])
         if s and s["state"] not in ("none", "byhand") and not (s["state"] == "similar" and s.get("other_author")):      # same title by somebody else is only worth a mention
@@ -2007,8 +2013,9 @@ def job(label, work):
 
 # ------------------------------------------------------------------ remembering checked books, so only new or changed ones are read
 CHECK = 1                                                      # make this one higher when books must be read again after a change in this program
+LOOK = 2                                                       # make this one higher when the search on a site got better: old "not found" answers are then asked again
 WEEK = 7 * 86400
-FOR_SITE = ("ok", "made", "note", "uploaded", "lost", "site", "asked", "pasted")  # different for each site
+FOR_SITE = ("ok", "made", "note", "uploaded", "lost", "site", "asked", "look", "pasted")  # different for each site
 FOR_NOW = ("path", "preview", "upload_note", "pasted_before", "problems", "status", "refused", "before", "mine", "print") + FOR_SITE
 
 
@@ -2071,12 +2078,12 @@ def remembered(path, was, mark):
     if not was or was.get("print") != mark:
         return None
     here = (was.get("sites") or {}).get(SITE["name"]) or {}
-    r = dict(was["book"], path=path, preview=None, upload_note="", ok=bool(here.get("ok")), uploaded=here.get("uploaded"), lost=here.get("lost"), made="", note="", site=None, asked=here.get("asked"), print=mark)
+    r = dict(was["book"], path=path, preview=None, upload_note="", ok=bool(here.get("ok")), uploaded=here.get("uploaded"), lost=here.get("lost"), made="", note="", site=None, asked=here.get("asked"), look=here.get("look"), print=mark)
     if here.get("made") and os.path.isdir(here["made"]):       # when the person threw the made files away, they can be made again
         r["made"], r["note"] = here["made"], here.get("note") or ""
     s = here.get("site") or {}
     could = s.get("state") == "byhand" and not by_hand(SITE["file"])      # it can be searched now, and it couldn't last time
-    if r["uploaded"] or (r["made"] and not could) or s.get("state") == "there" or (s.get("state") in ("none", "similar") and 0 <= time.time() - (r["asked"] or 0) < WEEK):
+    if r["uploaded"] or (r["made"] and not could) or s.get("state") == "there" or (s.get("state") in ("none", "similar") and here.get("look") == LOOK and 0 <= time.time() - (r["asked"] or 0) < WEEK):
         r["site"] = here.get("site")
     else:
         check_site(r)                                          # another site, or it's a while ago
@@ -2104,6 +2111,8 @@ def scan(folder, fresh=False):
     for i, b in enumerate(books, 1):
         STATE["busy"] = "Checking book %d of %d%s: %s" % (i, len(books), " (and on %s)" % SITE["name"] if SITE["name"] else "", os.path.basename(b))
         try:
+            if os.path.isdir(b):
+                os.listdir(b)                                  # a locked folder must not look like an empty one
             mark, was = print_of(b, floor), old.get(book_key(b))
             try:
                 r = None if fresh else remembered(b, was, mark)
@@ -2116,7 +2125,7 @@ def scan(folder, fresh=False):
                     r["uploaded"] = ((was.get("sites") or {}).get(SITE["name"]) or {}).get("uploaded")
                     r["lost"] = ((was.get("sites") or {}).get(SITE["name"]) or {}).get("lost")
         except Exception as ex:                                # one odd book must not stop the rest, and must never look ready
-            r = {"path": b, "name": os.path.basename(b), "kind": "?", "status": "bad", "problems": ["I couldn't check this one (%s). Please look at it by hand." % type(ex).__name__],
+            r = {"path": b, "name": os.path.basename(b), "kind": "?", "status": "bad", "problems": ["I'm not allowed to open this one, so I skipped it. If it's a book, change the folder's permissions so you can read it." if isinstance(ex, PermissionError) else "I couldn't check this one (%s). Please look at it by hand." % type(ex).__name__],
                  "choices": [], "pick": None, "ok": False, "made": "", "note": "", "details": {}, "minutes": 0, "kbps": 0, "size": 0}
         with LOCK:
             STATE["books"][str(i)] = r

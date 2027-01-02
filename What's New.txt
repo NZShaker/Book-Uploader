@@ -1,6 +1,10 @@
 WHAT'S NEW IN BOOK UPLOAD HELPER
 The newest is at the top.
 
+2 January 2027, third update
+- A locked folder no longer stops the whole check. It's skipped, and you see which one.
+- When the search on a site gets better, books that weren't found before are looked up again.
+
 2 January 2027, second update
 - The helper tells you when there is a newer version, and what it has that yours doesn't.
 
